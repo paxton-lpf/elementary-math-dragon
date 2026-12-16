@@ -1,0 +1,26 @@
+{
+  "source": "cn-math-taxonomy",
+  "sourceUrl": "https://github.com/xiaoyang111222/cn-math-taxonomy",
+  "sourceVersion": "v2026.12.11",
+  "sourceCommit": "6361d637dbcfd1bfb0aa5e70828639911f6b50a1",
+  "license": "CC BY-NC 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/",
+  "attribution": "小学数学知识点、先修关系与题目来自 cn-math-taxonomy（CC BY-NC 4.0）。题目为 AI 生成，未经教师审核，不能代替教材。本产品按非商业学习使用。",
+  "grades": [
+    1,
+    2,
+    3
+  ],
+  "generatedAt": "2026-12-16",
+  "counts": {
+    "topics": 154,
+    "edges": 243,
+    "questions": 616
+  },
+  "questionKinds": {
+    "integerNumeric": 440,
+    "choice": 148,
+    "otherNumeric": 28
+  },
+  "nonCommercial": true
+}

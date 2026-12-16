@@ -1,11 +1,15 @@
 // 答题流程：拖拽作答、音效语音反馈、错题解析、计时挑战、结算与进化
+// 自由练习仍走 a ? b。知识点关卡可以带题干、图形和文字解析。
 
 import { generateQuestions, questionsFromWrongs } from './questions.js';
 import { buildExplanation } from './explain.js';
 import { sfx, speak } from './audio.js';
 import { nextPraise } from './praise.js';
 import { setMood, playFX, playEvolution, getStage, resetPatience, grantUlt, STAGES } from './dragon.js';
-import { recordQuizResult } from './storage.js';
+import { recordQuizResult, recordTopicAnswer, getRawSave, saveRaw } from './storage.js';
+import { answersEqual, optionView, safeSvg } from './adapter.js';
+import { ensureLoaded } from './knowledge.js';
+import { queueProbe } from './mastery.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -24,17 +28,41 @@ const state = {
   locked: false,
   timerId: null,
   timeLeft: 0,
+  topicAnswers: [],
+  pendingProbe: null,
+  pendingProbeName: '',
+  finishing: false,
 };
 
+let lastConfig = null;
+
+export function getLastQuizConfig() {
+  return lastConfig;
+}
+export function getProbeTarget() {
+  return state.pendingProbe;
+}
+export function getRoundTopicIds() {
+  return [...new Set((state.questions || []).map(q => q.topicId).filter(Boolean))];
+}
+export function getCurrentQuestion() {
+  return state.questions[state.idx] || null;
+}
+
 export function startQuiz(config) {
+  lastConfig = config.questions
+    ? config
+    : { module: config.module, level: config.level, count: config.count, mode: config.mode };
   const { questions, ...rest } = config;
   Object.assign(state, {
     module: 'add', level: 10, count: 10, mode: 'normal',
     idx: 0, correct: 0, wrongs: [], locked: false, timerId: null, timeLeft: CHALLENGE_SECONDS,
+    topicAnswers: [], pendingProbe: null, pendingProbeName: '', finishing: false,
   }, rest);
   state.questions = questions || generateQuestions(state.module, state.level, state.count);
   if (state.mode === 'challenge') state.questions = state.questions.slice(0, 100);
   state.count = state.questions.length;
+  if (state.questions.some(q => q.topicId)) ensureLoaded().catch(() => {});
   showScreen('quiz');
   renderQuestion();
   if (state.mode === 'challenge') startTimer();
@@ -75,8 +103,34 @@ function updateTimerUI() {
 function renderQuestion() {
   const q = state.questions[state.idx];
   state.locked = false;
+  const stage = $('#quiz-stage');
+  if (stage) stage.dataset.topic = q.topicId || '';
 
-  if (q.op === 'eq') {
+  const kicker = $('#quiz-kicker');
+  if (kicker) {
+    if (q.topicName && state.mode !== 'challenge') {
+      kicker.textContent = q.topicName;
+      kicker.classList.remove('hidden');
+    } else {
+      kicker.textContent = '';
+      kicker.classList.add('hidden');
+    }
+  }
+
+  const usePrompt = q.layout === 'prompt' || (q.prompt && !q.op);
+  const stem = $('#quiz-stem');
+  if (usePrompt && stem) {
+    stem.classList.remove('hidden');
+    $('#quiz-prompt').textContent = q.prompt || '';
+    const fig = $('#quiz-figure');
+    fig.innerHTML = safeSvg(q.figure || '');
+    fig.classList.toggle('hidden', !q.figure);
+    $('#eq-normal-row').classList.add('hidden');
+    $('#eq-x-row').classList.add('hidden');
+    $('#equation').classList.add('prompt-mode');
+    $('#equation').classList.remove('eq-mode');
+  } else if (q.op === 'eq') {
+    if (stem) stem.classList.add('hidden');
     // 方程题：第一行完整方程，第二行 "X = ?"（X 大写高亮，× 换色防混淆）
     const left = {
       'x+a': `<span class="var-x">X</span> + ${q.a}`,
@@ -87,11 +141,14 @@ function renderQuestion() {
     $('#eq-normal-row').classList.add('hidden');
     $('#eq-x-row').classList.remove('hidden');
     $('#equation').classList.add('eq-mode');
+    $('#equation').classList.remove('prompt-mode');
     $('#eq-full').innerHTML = `${left} <span class="op eq-sign">=</span> ${q.b}`;
   } else {
+    if (stem) stem.classList.add('hidden');
     $('#eq-normal-row').classList.remove('hidden');
     $('#eq-x-row').classList.add('hidden');
     $('#equation').classList.remove('eq-mode');
+    $('#equation').classList.remove('prompt-mode');
     $('#num-a').textContent = q.a;
     $('#num-op').textContent = q.op;
     $('#num-b').textContent = q.b;
@@ -102,20 +159,39 @@ function renderQuestion() {
   box.className = 'answer-box';
   $('#question-bubble').textContent = state.mode === 'challenge'
     ? '速度越快越厉害，冲呀！'
-    : `第 ${state.idx + 1} 题：把正确答案拖到盒子里吧！`;
+    : '把正确答案拖到盒子里吧！';
   if (state.mode !== 'challenge') {
     $('#progress-text').textContent = `${state.idx + 1} / ${state.count}`;
     $('#progress-fill').style.width = `${(state.idx / state.count) * 100}%`;
   }
   $('#score-num').textContent = state.correct;
+  renderOptions(q);
+}
 
+function renderOptions(q) {
   const optionsEl = $('#options');
   optionsEl.innerHTML = '';
-  q.options.forEach(v => {
+  const views = (q.options || []).map(optionView);
+  const texty = views.some(v => v.figure || [...v.label].length > 5);
+  optionsEl.classList.toggle('options-texty', texty);
+  views.forEach(v => {
     const btn = document.createElement('button');
-    btn.className = 'option';
-    btn.textContent = v;
-    btn.dataset.value = v;
+    btn.type = 'button';
+    btn.className = 'option' + (v.figure ? ' has-figure' : '') + ([...v.label].length > 5 ? ' compact' : '');
+    btn.dataset.value = v.value;
+    btn.dataset.label = v.label;
+    if (v.figure) {
+      const fig = document.createElement('span');
+      fig.className = 'option-figure';
+      fig.innerHTML = safeSvg(v.figure);
+      btn.appendChild(fig);
+    }
+    if (v.text) {
+      const span = document.createElement('span');
+      span.className = 'option-text';
+      span.textContent = v.text;
+      btn.appendChild(span);
+    }
     optionsEl.appendChild(btn);
     attachDrag(btn);
   });
@@ -130,7 +206,7 @@ function attachDrag(option) {
 
     const ghost = document.createElement('div');
     ghost.className = 'drag-ghost';
-    ghost.textContent = option.textContent;
+    ghost.textContent = option.dataset.label || option.textContent;
     document.body.appendChild(ghost);
     let moved = false;
     const startX = e.clientX, startY = e.clientY;
@@ -152,10 +228,10 @@ function attachDrag(option) {
       $('#answer-box').classList.remove('drag-over');
       if (moved) {
         const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#answer-box');
-        if (over) answer(Number(option.dataset.value), option);
+        if (over) answer(option.dataset.value, option);
       } else {
         // 视为点击：直接作答
-        answer(Number(option.dataset.value), option);
+        answer(option.dataset.value, option);
       }
     };
 
@@ -166,17 +242,65 @@ function attachDrag(option) {
   });
 }
 
+function givenValue(raw, q) {
+  if (typeof q.answer === 'number' && raw !== '' && !Number.isNaN(Number(raw))) return Number(raw);
+  return raw;
+}
+
+async function noteProbe(topicId, opts) {
+  const index = await ensureLoaded();
+  const data = getRawSave();
+  const answers = state.topicAnswers.filter(a => a.topicId === topicId);
+  const next = queueProbe(data, topicId, answers, index, opts);
+  if (!next) return null;
+  saveRaw(data);
+  return { id: next, name: index.byId.get(next)?.name || '先修关卡' };
+}
+
 // ---------- 作答 ----------
-function answer(value, optionEl) {
+async function answer(raw, optionEl) {
   if (state.locked) return;
   state.locked = true;
   resetPatience(); // 答完一题，火龙的耐心重置
 
   const q = state.questions[state.idx];
+  const given = givenValue(raw, q);
+  const ok = answersEqual(given, q);
   const box = $('#answer-box');
   const content = $('#answer-content');
+  const shown = optionEl.dataset.label || String(given);
 
-  if (value === q.answer) {
+  if (q.topicId) {
+    recordTopicAnswer({
+      topicId: q.topicId,
+      questionId: q.questionId || '',
+      correct: ok,
+      prompt: q.prompt || '',
+      answer: q.answer,
+      answerDisplay: q.answerDisplay != null ? q.answerDisplay : q.answer,
+      wrong: given,
+      wrongLabel: shown,
+      options: q.options,
+      explanation: q.explanation || '',
+      source: q.source || '',
+      a: q.a,
+      b: q.b,
+      op: q.op,
+      form: q.form,
+    });
+    state.topicAnswers.push({ topicId: q.topicId, correct: ok, questionId: q.questionId || '' });
+    if (!ok) {
+      try {
+        const probe = await noteProbe(q.topicId, { roundComplete: false });
+        if (probe) {
+          state.pendingProbe = probe.id;
+          state.pendingProbeName = probe.name;
+        }
+      } catch { /* 知识包不可用时仍可看解析、继续自由练习 */ }
+    }
+  }
+
+  if (ok) {
     // ✅ 答对
     state.correct++;
     $('#score-num').textContent = state.correct;
@@ -186,7 +310,7 @@ function answer(value, optionEl) {
       grantUlt(reward);
       speak(`答对${state.correct}题！获得${reward}次大招机会！`);
     }
-    content.textContent = value;
+    content.textContent = shown;
     box.classList.add('correct');
     optionEl.classList.add('is-correct-reveal');
     document.querySelectorAll('.option').forEach(o => { if (o !== optionEl) o.classList.add('faded'); });
@@ -205,8 +329,9 @@ function answer(value, optionEl) {
     setTimeout(next, state.mode === 'challenge' ? 500 : 1400);
   } else {
     // ❌ 答错
-    state.wrongs.push({ a: q.a, b: q.b, op: q.op, form: q.form, answer: q.answer, wrong: value });
-    content.textContent = value;
+    if (q.topicId) state.wrongs.push({ topicId: q.topicId, questionId: q.questionId, prompt: q.prompt, answer: q.answer, wrong: shown });
+    else state.wrongs.push({ a: q.a, b: q.b, op: q.op, form: q.form, answer: q.answer, wrong: given });
+    content.textContent = shown;
     box.classList.add('wrong');
     optionEl.style.visibility = 'hidden';
     sfx.wrong();
@@ -223,6 +348,20 @@ function answer(value, optionEl) {
   }
 }
 
+function explanationOf(q) {
+  if ((q.explainText && q.explanation) || (!q.op && q.explanation)) {
+    return {
+      title: '这道题可以这样想',
+      steps: [{ icon: '💡', text: q.explanation, math: `答案是 ${q.answerDisplay ?? q.answer}`, final: true }],
+    };
+  }
+  if (q.op) return buildExplanation(q);
+  return {
+    title: '答案',
+    steps: [{ icon: '🎉', text: '正确答案是', math: String(q.answerDisplay ?? q.answer), final: true }],
+  };
+}
+
 function showExplain(q) {
   const panel = $('#explain-panel');
   const stepsEl = $('#explain-steps');
@@ -231,7 +370,8 @@ function showExplain(q) {
   const titleEl = $('#explain-title');
   const showBtn = $('#btn-show-explain');
   const skipBtn = $('#btn-skip');
-  const { title, steps } = buildExplanation(q);
+  const probeBtn = $('#btn-probe-now');
+  const { title, steps } = explanationOf(q);
 
   // 第一阶段：火龙先问，不自动展开解析
   titleEl.textContent = '💬 小火龙想对你说';
@@ -239,17 +379,34 @@ function showExplain(q) {
   actionsEl.classList.remove('hidden');
   continueBtn.classList.add('hidden');
   panel.classList.remove('hidden');
+  if (probeBtn) {
+    if (state.pendingProbe) {
+      probeBtn.classList.remove('hidden');
+      probeBtn.textContent = `先去探路：${state.pendingProbeName}`;
+    } else {
+      probeBtn.classList.add('hidden');
+    }
+  }
+
+  const cleanup = () => {
+    showBtn.removeEventListener('click', onShow);
+    skipBtn.removeEventListener('click', onSkip);
+    continueBtn.removeEventListener('click', onContinue);
+    probeBtn?.removeEventListener('click', onProbe);
+  };
 
   const close = () => {
+    cleanup();
     panel.classList.add('hidden');
+    if (state.pendingProbe) {
+      finish();
+      return;
+    }
     $('#progress-fill').style.width = `${((state.idx + 1) / state.count) * 100}%`;
     next();
   };
 
-  const onContinue = () => {
-    continueBtn.removeEventListener('click', onContinue);
-    close();
-  };
+  const onContinue = () => close();
 
   const onShow = () => {
     // 用户选择要看解析 → 展开分步讲解
@@ -261,8 +418,19 @@ function showExplain(q) {
       const div = document.createElement('div');
       div.className = `explain-step${s.final ? ' final' : ''}`;
       div.style.animationDelay = `${0.2 + i * 0.55}s`;
-      div.innerHTML = `<span class="step-icon">${s.icon}</span>
-        <span class="step-text">${s.text} ${s.math ? `<span class="step-math">${s.math}</span>` : ''}</span>`;
+      const icon = document.createElement('span');
+      icon.className = 'step-icon';
+      icon.textContent = s.icon;
+      const text = document.createElement('span');
+      text.className = 'step-text';
+      text.textContent = s.text + (s.math ? ' ' : '');
+      if (s.math) {
+        const math = document.createElement('span');
+        math.className = 'step-math';
+        math.textContent = s.math;
+        text.append(math);
+      }
+      div.append(icon, text);
       stepsEl.appendChild(div);
     });
     actionsEl.classList.add('hidden');
@@ -271,18 +439,16 @@ function showExplain(q) {
     speak('一起来看解析吧！');
   };
 
-  const onSkip = () => {
-    // 不想看解析 → 直接继续
-    showBtn.removeEventListener('click', onShow);
-    skipBtn.removeEventListener('click', onSkip);
-    close();
-  };
+  const onSkip = () => close();
+  const onProbe = () => close();
 
   showBtn.addEventListener('click', onShow);
   skipBtn.addEventListener('click', onSkip);
+  probeBtn?.addEventListener('click', onProbe);
 }
 
 function next() {
+  if (state.finishing) return;
   state.idx++;
   if (state.idx >= state.count) finish();
   else renderQuestion();
@@ -290,11 +456,28 @@ function next() {
 
 // ---------- 结算 ----------
 async function finish() {
+  if (state.finishing) return;
+  state.finishing = true;
   clearInterval(state.timerId);
   state.timerId = null;
 
+  const topicIds = getRoundTopicIds();
+  if (!state.pendingProbe && topicIds.length) {
+    try {
+      for (const id of topicIds) {
+        const probe = await noteProbe(id, { roundComplete: true });
+        if (probe) {
+          state.pendingProbe = probe.id;
+          state.pendingProbeName = probe.name;
+          break;
+        }
+      }
+    } catch { /* 结算不因知识包失败而中断，星星照发 */ }
+  }
+
   const isChallenge = state.mode === 'challenge';
-  const total = isChallenge ? Math.max(state.idx, state.correct) : state.count;
+  const answered = state.idx >= state.count ? state.count : state.idx + 1;
+  const total = isChallenge ? Math.max(state.idx, state.correct) : Math.max(answered, 1);
   const accuracy = state.correct / Math.max(total, 1);
   const stars = isChallenge
     ? (state.correct >= 20 ? 3 : state.correct >= 12 ? 2 : state.correct >= 6 ? 1 : 0)
@@ -304,7 +487,7 @@ async function finish() {
   const stageBefore = getStage();
   const { bonus, streakDays, starsEarned } = recordQuizResult({
     module: state.module, level: state.level,
-    correct: state.correct, total, wrongs: state.wrongs,
+    correct: state.correct, total, wrongs: state.wrongs.filter(w => !w.topicId),
   });
   const stageAfter = getStage();
 
@@ -322,14 +505,40 @@ async function finish() {
     (bonus ? '，今日首次完成星星翻倍！' : '') +
     ` 已连续打卡 ${streakDays} 天 🔥`;
 
+  const topicLine = $('#result-topics');
+  if (topicLine) {
+    const names = [...new Set(state.questions.map(q => q.topicName).filter(Boolean))];
+    topicLine.textContent = names.length ? `今天练的是：${names.join('、')}` : '';
+    topicLine.classList.toggle('hidden', !names.length);
+  }
+
   // 错题重做按钮
   const redoBtn = $('#btn-redo-wrong');
   redoBtn.classList.toggle('hidden', state.wrongs.length === 0);
   redoBtn.textContent = `📖 重做错题（${state.wrongs.length} 题）`;
-  redoBtn.onclick = () => startQuiz({
-    questions: questionsFromWrongs(state.wrongs),
-    mode: 'normal',
-  });
+  if (topicIds.length) {
+    const missed = new Set(state.wrongs.filter(w => w.questionId).map(w => w.questionId));
+    redoBtn.onclick = () => startQuiz({
+      questions: state.questions.filter(q => missed.has(q.questionId)),
+      module: 'topic',
+      level: state.level,
+      mode: 'normal',
+    });
+  } else {
+    redoBtn.onclick = () => startQuiz({
+      questions: questionsFromWrongs(state.wrongs),
+      mode: 'normal',
+    });
+  }
+
+  const probeBtn = $('#btn-probe');
+  if (probeBtn) {
+    probeBtn.classList.toggle('hidden', !state.pendingProbe);
+    probeBtn.dataset.topic = state.pendingProbe || '';
+    if (state.pendingProbe) probeBtn.textContent = `先去探路：${state.pendingProbeName}`;
+  }
+  const moreBtn = $('#btn-more-five');
+  if (moreBtn) moreBtn.classList.toggle('hidden', topicIds.length === 0);
 
   // 挑战模式：生成可分享战绩卡
   const cardCanvas = $('#share-card');
@@ -369,6 +578,9 @@ async function finish() {
       $('#result-msg').textContent += ' 离进化只差一点点，下次一定行！';
     } else if (accuracy < 0.6) {
       $('#result-msg').textContent += ' 多练习几次，小火龙相信你！';
+    }
+    if (state.pendingProbe) {
+      $('#result-msg').textContent += ` 这一关有点卡，可以先去探路：${state.pendingProbeName}。`;
     }
   }
 }

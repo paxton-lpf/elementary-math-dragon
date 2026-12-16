@@ -1,5 +1,5 @@
 // 小火龙数学进化论 - 离线缓存 Service Worker
-const CACHE = 'mathdragon-v33';
+const CACHE = 'mathdragon-v34';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,10 @@ const ASSETS = [
   './js/report.js', './js/learn.js', './js/pinyin.js', './js/english.js', './js/english-data.js',
   './js/split.js', './js/puzzle.js', './js/worksheet.js',
   './js/sync.js', './js/vendor/qrcode.js',
+  './js/knowledge.js', './js/mastery.js', './js/adapter.js', './js/bank.js',
+  './js/topic-gen.js', './js/today.js', './js/profile.js',
+  './data/knowledge/meta.json', './data/knowledge/topics.json',
+  './data/knowledge/edges.json', './data/knowledge/questions.json',
   './assets/audio/pinyin/a1.mp3', './assets/audio/pinyin/o1.mp3', './assets/audio/pinyin/e1.mp3',
   './assets/audio/pinyin/i1.mp3', './assets/audio/pinyin/u1.mp3', './assets/audio/pinyin/v1.mp3',
   './assets/audio/english/letter-a.mp3', './assets/audio/english/word-apple.mp3',

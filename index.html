@@ -4,14 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <meta name="author" content="Moshow郑锴" />
-  <meta name="description" content="小火龙数学进化论 MathDragon Evolution · 少儿趣味心算学习网站：加法/减法 × 10/20/100 以内，拖拽答题、凑十法解析、答对80%小火龙进化！作者 Moshow郑锴" />
-  <title>小火龙数学进化论 · MathDragon Evolution</title>
+  <meta name="description" content="小火龙数学成长站 · 小学 1–3 年级趣味练习。保留小火龙的星星、打卡和自由口算，并按课标知识点安排今日冒险。非商业学习使用。" />
+  <title>小火龙数学成长站 · 小学 1–3 年级</title>
   <meta name="theme-color" content="#ffb300" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./assets/icon.svg" />
   <link rel="stylesheet" href="./css/style.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>" />
-  <script async src="https://hm.baidu.com/hm.js?01686de2a5592b5c62c6acad79b76c98"></script>
 </head>
 <body>
   <div id="app">
@@ -24,6 +23,14 @@
         <p class="app-subtitle">每天答 10 题，见证小火龙进化，也见证孩子进化！</p>
       </div>
       <div class="home-stats" id="home-stats"></div>
+      <div class="today-banner">
+        <div>
+          <button type="button" class="today-kicker" id="btn-open-profile">还没选年级 · 点这里选</button>
+          <h2>今日冒险</h2>
+          <p>小火龙按你这一册的课本，带你练一会儿。</p>
+        </div>
+        <button type="button" class="btn-start small" id="btn-today">出发 🌟</button>
+      </div>
       <div class="module-grid">
         <button class="module-card module-add" data-module="add">
           <span class="module-emoji">➕</span>
@@ -85,6 +92,48 @@
       </div>
     </section>
 
+    <!-- 年级 / 上下册 -->
+    <section id="screen-profile" class="screen hidden">
+      <button class="btn-back" id="btn-back-profile" type="button">⬅ 返回</button>
+      <h2 class="setup-title">你在读哪一册？</h2>
+      <p class="py-intro">选好年级和上下册，小火龙就按这一册带你去今日冒险。自由练习不用选也行。</p>
+      <div class="setup-block">
+        <h3 class="setup-label">年级</h3>
+        <div class="level-grid" id="profile-grades">
+          <button type="button" class="level-card" data-grade="1"><span class="level-big">1</span><span>年级</span></button>
+          <button type="button" class="level-card" data-grade="2"><span class="level-big">2</span><span>年级</span></button>
+          <button type="button" class="level-card" data-grade="3"><span class="level-big">3</span><span>年级</span></button>
+        </div>
+      </div>
+      <div class="setup-block">
+        <h3 class="setup-label">上下册</h3>
+        <div class="count-grid" id="profile-semesters">
+          <button type="button" class="count-pill" data-semester="上">上册</button>
+          <button type="button" class="count-pill" data-semester="下">下册</button>
+        </div>
+      </div>
+      <div class="setup-block">
+        <h3 class="setup-label">怎么称呼你（可以不填）</h3>
+        <input id="profile-name" class="profile-name" maxlength="12" placeholder="例如：小明" />
+      </div>
+      <button class="btn-start" id="btn-profile-save" type="button" disabled>选好啦 🌟</button>
+      <button class="btn-back" id="btn-profile-skip" type="button">先去自由练习</button>
+    </section>
+
+    <!-- 今日冒险 -->
+    <section id="screen-today" class="screen hidden">
+      <button class="btn-back" id="btn-back-today" type="button">⬅ 返回</button>
+      <h2 class="setup-title">🌟 今日冒险</h2>
+      <p class="py-intro" id="today-blurb">小火龙正在翻开这一册……</p>
+      <div id="today-topics" class="today-topics"></div>
+      <button class="btn-start" id="btn-today-start" type="button">出发吧！🚀</button>
+      <div class="setup-block">
+        <h3 class="setup-label">🗺️ 想自己挑一关？</h3>
+        <div id="today-chapters" class="chapter-list"></div>
+      </div>
+      <button class="btn-back" id="btn-today-profile" type="button">换年级 / 上下册</button>
+    </section>
+
     <!-- 选择难度和题数 -->
     <section id="screen-setup" class="screen hidden">
       <button class="btn-back" id="btn-back-home">⬅ 返回</button>
@@ -133,9 +182,14 @@
         <div class="quiz-score">🌟 <span id="score-num">0</span></div>
       </header>
 
-      <div class="quiz-stage">
+      <div class="quiz-stage" id="quiz-stage">
+        <p class="quiz-kicker hidden" id="quiz-kicker"></p>
         <div class="question-bubble" id="question-bubble">把正确答案拖到盒子里吧！</div>
         <div class="equation" id="equation">
+          <div class="quiz-stem hidden" id="quiz-stem">
+            <p class="quiz-prompt" id="quiz-prompt"></p>
+            <div class="quiz-figure" id="quiz-figure"></div>
+          </div>
           <div class="eq-normal-row" id="eq-normal-row">
             <span class="num" id="num-a">11</span>
             <span class="op" id="num-op">+</span>
@@ -158,8 +212,9 @@
           <h3 class="explain-title" id="explain-title">💬 小火龙想对你说</h3>
           <div class="explain-steps" id="explain-steps"></div>
           <div class="explain-actions" id="explain-actions">
-            <button class="btn-show-explain" id="btn-show-explain">🔍 看看解析</button>
-            <button class="btn-skip" id="btn-skip">不用啦，继续 ➡️</button>
+            <button class="btn-show-explain" id="btn-show-explain" type="button">🔍 看看解析</button>
+            <button class="btn-skip" id="btn-skip" type="button">不用啦，继续 ➡️</button>
+            <button class="btn-skip hidden" id="btn-probe-now" type="button">先去探路</button>
           </div>
           <button class="btn-continue hidden" id="btn-continue">我懂啦，继续！💪</button>
         </div>
@@ -172,12 +227,15 @@
         <h2 class="result-title" id="result-title">太棒啦！</h2>
         <div class="result-stars" id="result-stars"></div>
         <p class="result-accuracy" id="result-accuracy"></p>
+        <p class="result-topics hidden" id="result-topics"></p>
         <p class="result-msg" id="result-msg"></p>
         <canvas id="share-card" width="680" height="440" class="share-card hidden"></canvas>
         <div class="result-actions">
-          <button class="btn-retry hidden" id="btn-redo-wrong">📖 重做错题</button>
-          <button class="btn-retry" id="btn-retry">🔄 再来一次</button>
-          <button class="btn-home" id="btn-home">🏠 回首页</button>
+          <button class="btn-retry hidden" id="btn-probe" type="button">先去探路</button>
+          <button class="btn-retry hidden" id="btn-redo-wrong" type="button">📖 重做错题</button>
+          <button class="btn-retry hidden" id="btn-more-five" type="button">再来 5 题</button>
+          <button class="btn-retry" id="btn-retry" type="button">🔄 再来一次</button>
+          <button class="btn-home" id="btn-home" type="button">🏠 回首页</button>
         </div>
         <button class="btn-download hidden" id="btn-download-card">💾 保存战绩卡，分享给爸爸妈妈！</button>
       </div>
@@ -188,6 +246,24 @@
       <button class="btn-back" id="btn-back-report">⬅ 返回</button>
       <h2 class="setup-title">📊 家长报告</h2>
       <div class="report-summary" id="report-summary"></div>
+      <div class="report-block" id="report-profile-block">
+        <h3 class="setup-label">🎒 在读</h3>
+        <p id="report-profile" class="report-profile">还没有选年级和上下册。</p>
+      </div>
+      <div class="report-block">
+        <h3 class="setup-label">🎯 薄弱知识点</h3>
+        <div id="report-weak"></div>
+      </div>
+      <div class="report-block">
+        <h3 class="setup-label">📖 知识点错题</h3>
+        <div class="topic-filter-row">
+          <label for="topic-wrong-filter">按知识点看</label>
+          <select id="topic-wrong-filter"><option value="">全部知识点</option></select>
+        </div>
+        <div id="report-topic-wrongs" class="wrong-list"></div>
+        <button class="btn-start small" id="btn-redo-topic" type="button">🔄 重做这些知识点错题</button>
+        <button class="btn-start small hidden" id="btn-review-due" type="button">🔁 复习到期待复测的</button>
+      </div>
       <div class="report-block">
         <h3 class="setup-label">📈 各模块正确率</h3>
         <div id="report-stats"></div>
@@ -199,7 +275,7 @@
       </div>
       <div class="report-block" id="sync-block">
         <h3 class="setup-label">🔄 同步进度到其他设备</h3>
-        <p class="sync-hint">星星/打卡/各模块统计全存在这台设备里（错题本不参与同步）。换平板、换手机？点「生成同步码」，用同步码、链接或二维码把进度带到另一台设备，一键合并，两边都取更好的成绩。</p>
+        <p class="sync-hint">星星、打卡、各模块统计、年级册次和知识点掌握会放进同步码。错题本仍留在这台设备，避免二维码太长。旧同步码也能导入，缺的新字段会忽略。</p>
         <div class="sync-actions">
           <button class="sync-btn" id="btn-sync-gen">📤 生成同步码</button>
           <button class="sync-btn" id="btn-sync-import">📥 导入同步码</button>
@@ -425,7 +501,12 @@
       </header>
 
       <div class="ws-form no-print">
-        <p class="py-intro">选好模块和难度，一键生成 A4 练习卷，打印出来给孩子练（答案在最后一页）</p>
+        <p class="py-intro">可以继续印自由口算卷，也可以按薄弱知识点或这一册的章节出题（答案在最后一页）</p>
+        <div class="setup-block">
+          <h3 class="setup-label">🖨️ 出卷方式</h3>
+          <div class="py-pools" id="ws-modes"></div>
+        </div>
+        <div id="ws-oral">
         <div class="setup-block">
           <h3 class="setup-label">📚 模块</h3>
           <div class="py-pools" id="ws-modules"></div>
@@ -433,6 +514,11 @@
         <div class="setup-block">
           <h3 class="setup-label">🌈 难度</h3>
           <div class="py-pools" id="ws-levels"></div>
+        </div>
+        </div>
+        <div class="setup-block hidden" id="ws-chapter-block">
+          <h3 class="setup-label">📚 章节</h3>
+          <select id="ws-chapter" class="profile-name"></select>
         </div>
         <div class="setup-block">
           <h3 class="setup-label">🔢 题数</h3>
@@ -491,9 +577,14 @@
 
   <!-- 作者信息 -->
   <footer class="site-footer">
-    <span>🐉 小火龙数学进化论 <em>MathDragon Evolution</em> · 作者 <strong>Moshow郑锴</strong></span>
+    <span>🐉 小火龙数学进化论 <em>MathDragon Evolution</em> · 玩法与程序 <strong>MIT</strong> · 作者 <strong>Moshow郑锴</strong></span>
+    <span>小学数学知识点、先修关系和题目来自 <strong>cn-math-taxonomy</strong> · <strong>CC BY-NC 4.0</strong> · 本站非商业学习使用</span>
+    <span class="footer-note">题目来自公开数据集，由 AI 生成、未经教师审核，不能代替教材。章节名称按人教版图谱字段。</span>
     <span class="footer-links">
-      <a href="https://github.com/moshowgame/mathdragon-evolution" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/moshowgame/mathdragon-evolution" target="_blank" rel="noopener">小火龙 MIT</a>
+      <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener">MIT 许可证</a>
+      <a href="https://github.com/xiaoyang111222/cn-math-taxonomy" target="_blank" rel="noopener">知识图谱</a>
+      <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.zh" target="_blank" rel="noopener">CC BY-NC 4.0</a>
       <a href="https://zhengkai.blog.csdn.net/" target="_blank" rel="noopener">CSDN</a>
     </span>
     <span class="ver-row">

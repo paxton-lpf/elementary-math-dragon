@@ -1,12 +1,14 @@
 // 入口：页面路由与设置页逻辑
 
-import { startQuiz, quitQuiz } from './quiz.js';
+import { startQuiz, quitQuiz, getLastQuizConfig, getProbeTarget, getRoundTopicIds } from './quiz.js';
 import { questionsFromWrongs } from './questions.js';
 import { initDragon } from './dragon.js';
 import { initMusic } from './music.js';
 import { renderReport } from './report.js';
-import { getHomeStats } from './storage.js';
+import { getHomeStats, getProfile, getRawSave } from './storage.js';
 import { sfx } from './audio.js';
+import { initProfile, openProfile } from './profile.js';
+import { initToday, openToday, startTopicByIds } from './today.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
@@ -222,7 +224,7 @@ function init() {
 
   // 版本号 + 检查更新：清理 Service Worker 与 Cache Storage 并强制刷新
   // 注意：只清 caches（HTTP 缓存），localStorage（星星/错题本/打卡）完全不动
-  const APP_VERSION = 'v2026.12.06.2';
+  const APP_VERSION = 'v2026.12.16.1';
   $('#app-version').textContent = APP_VERSION;
   $('#btn-hard-reload').addEventListener('click', async () => {
     const btn = $('#btn-hard-reload');
@@ -319,24 +321,62 @@ function init() {
     showScreen('home');
   });
 
-  // 结果页按钮
+  // 结果页按钮。自由练习会重新出题；知识点关卡重做刚才那一组。
   $('#btn-retry').addEventListener('click', () => {
-    startQuiz({ module: setup.module, level: setup.level, count: setup.count, mode: setup.mode });
+    const last = getLastQuizConfig();
+    if (last) startQuiz(last);
+    else if (setup.module && setup.level) startQuiz({ module: setup.module, level: setup.level, count: setup.count, mode: setup.mode });
   });
   $('#btn-home').addEventListener('click', () => {
     renderHomeStats();
     showScreen('home');
   });
+  $('#btn-probe').addEventListener('click', () => {
+    const id = getProbeTarget();
+    if (id) startTopicByIds([id], 10);
+  });
+  $('#btn-more-five').addEventListener('click', () => {
+    const ids = getRoundTopicIds();
+    if (!ids.length) return;
+    const per = ids.length === 1 ? 5 : Math.max(1, Math.ceil(5 / ids.length));
+    startTopicByIds(ids, per);
+  });
+  window.addEventListener('topic:redo', (e) => {
+    if (!e.detail?.length) return;
+    const profile = getProfile();
+    startQuiz({ questions: e.detail, module: 'topic', level: profile?.grade || 1, mode: 'normal' });
+  });
+  window.addEventListener('topic:review', (e) => {
+    if (e.detail?.length) startTopicByIds(e.detail, 4);
+  });
+
+  initProfile({ showScreen, renderHome: renderHomeStats, onSaved: () => openToday() });
+  initToday({ showScreen, openProfile, renderHome: renderHomeStats });
+  $('#btn-today').addEventListener('click', () => openToday());
+  // 全新打开才先问年级。已经有星星、统计或错题的旧存档直接进首页，自由练习和同步都不用先选册。
+  const prior = getRawSave();
+  const returning = (prior.totalStars || 0) > 0
+    || (prior.streakDays || 0) > 0
+    || Object.keys(prior.stats || {}).length > 0
+    || Object.keys(prior.mastery || {}).length > 0
+    || (prior.wrongs || []).length > 0;
+  if (!getProfile() && !sessionStorage.getItem('md-profile-skip') && !returning) openProfile();
 }
 
 /** 渲染首页顶部：星星 / 连续打卡 */
 function renderHomeStats() {
-  const { totalStars, streakDays, dailyDone } = getHomeStats();
+  const { totalStars, streakDays, dailyDone, profile } = getHomeStats();
   $('#home-stats').innerHTML = `
     <span class="stat-chip">⭐ ${totalStars} 颗星星</span>
     <span class="stat-chip">🔥 连续 ${streakDays} 天</span>
     <span class="stat-chip ${dailyDone ? 'done' : 'todo'}">${dailyDone ? '✅ 今日已打卡' : '⏳ 今日还没打卡'}</span>
   `;
+  const chip = $('#btn-open-profile');
+  if (chip) {
+    chip.textContent = profile && profile.grade
+      ? `${profile.displayName ? profile.displayName + ' · ' : ''}${profile.grade}年级${profile.semester}册 · 换一册`
+      : '还没选年级 · 点这里选';
+  }
 }
 
 function showScreen(name) {

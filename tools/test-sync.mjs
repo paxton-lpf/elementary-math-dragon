@@ -26,8 +26,19 @@ const CANDIDATES = [
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/microsoft-edge',
+  '/usr/bin/microsoft-edge-stable',
 ];
 const exe = CANDIDATES.find(p => existsSync(p));
+if (!exe) {
+  console.log('SKIP 未找到 Edge/Chrome，同步浏览器测试未跑');
+  server.close();
+  process.exit(0);
+}
 const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ['--no-sandbox', '--mute-audio'] });
 
 const today = new Date().toLocaleDateString('sv-SE');

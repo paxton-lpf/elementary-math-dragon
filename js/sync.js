@@ -1,11 +1,13 @@
 // 进度同步：localStorage 存档 ↔ 同步码/同步链接/二维码（纯前端，无后端，不上传数据）
 // 原理：星星/打卡/统计 JSON → deflate 压缩（CompressionStream）→ Base64URL → 「MD1.xxx」同步码
 //       同步链接 = 网站地址 + #s=同步码；二维码内容即同步链接（系统相机扫码即可打开导入）
-// 同步范围：仅星星 + 连续打卡 + 各模块统计（不含错题本）
-// 合并策略（取较优，避免覆盖丢失）：星星/打卡取大、统计按题数取大；错题本各设备各自保留
+// 同步范围：星星、连续打卡、各模块统计、年级册次、知识点掌握（不含错题本，避免二维码过长）
+// 合并策略（取较优，避免覆盖丢失）：星星/打卡取大、统计按题数取大、掌握按做题数取大；错题本各设备各自保留
+// 旧同步码没有年级和掌握字段时忽略，不报错
 
 import { getRawSave, saveRaw } from './storage.js';
 import { renderReport } from './report.js';
+import { mergeMastery } from './mastery.js';
 
 const CODE_RE = /MD1\.([A-Za-z0-9_-]+)/; // 同步码（deflate 压缩）
 const CODE_PLAIN_RE = /MD0\.([A-Za-z0-9_-]+)/; // 兜底码（未压缩，老浏览器生成）
@@ -32,13 +34,16 @@ async function inflate(bytes) {
   return new Response(stream).text();
 }
 
-/** 提取同步范围：仅星星 + 打卡 + 统计（错题本等本地数据不同步） */
+/** 同步星星、打卡、统计、年级册次和知识点掌握。错题本仍留在本机，避免二维码过长。 */
 function pickSyncable(save) {
   return {
     totalStars: save.totalStars || 0,
     streakDays: save.streakDays || 0,
     lastDone: save.lastDone || '',
     stats: save.stats || {},
+    schemaVersion: save.schemaVersion || 1,
+    profile: save.profile || null,
+    mastery: save.mastery || {},
   };
 }
 
@@ -70,7 +75,7 @@ export async function decodeSave(text = '') {
 /* ---------- 合并策略（取较优） ---------- */
 
 export function mergeSave(remote, local) {
-  const merged = { ...local }; // 本机错题本等数据原样保留
+  const merged = { ...local }; // 本机错题本、知识点错题原样保留
   merged.totalStars = Math.max(remote.totalStars || 0, local.totalStars || 0);
   merged.streakDays = Math.max(remote.streakDays || 0, local.streakDays || 0);
   const dates = [remote.lastDone, local.lastDone].filter(Boolean).sort();
@@ -85,6 +90,14 @@ export function mergeSave(remote, local) {
     if (!b || (a && a.attempts >= b.attempts)) merged.stats[k] = { ...a };
     else merged.stats[k] = { ...b };
   });
+
+  // 旧同步码没有这些字段：缺了就当空，不报错，本机掌握记录留着。
+  merged.mastery = mergeMastery(local.mastery || {}, remote.mastery || {});
+  merged.schemaVersion = Math.max(local.schemaVersion || 1, remote.schemaVersion || 1, 1);
+  const localProfile = local.profile && local.profile.grade ? local.profile : null;
+  const remoteProfile = remote.profile && remote.profile.grade ? remote.profile : null;
+  if (!localProfile && remoteProfile) merged.profile = remoteProfile;
+  else if (localProfile) merged.profile = localProfile;
   return merged;
 }
 

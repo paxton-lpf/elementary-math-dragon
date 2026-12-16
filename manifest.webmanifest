@@ -1,7 +1,7 @@
 {
   "name": "小火龙数学进化论 · MathDragon Evolution",
   "short_name": "火龙数学",
-  "description": "幼儿园到小学的趣味口算训练：拖拽答题、错题解析、小龙进化",
+  "description": "小学 1–3 年级趣味数学：小火龙带路，按知识点练，也能自由口算",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

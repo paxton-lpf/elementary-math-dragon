@@ -147,7 +147,7 @@ function genDiv(level) {
 }
 
 // ---------- 选项 ----------
-function makeOptions(answer) {
+export function makeOptions(answer) {
   const opts = new Set([answer]);
   const spread = Math.max(1, Math.round(answer * 0.15));
   const candidates = [1, -1, 2, -2, 10, -10, spread, -spread, rand(1, spread + 2), rand(-spread - 2, -1)];
