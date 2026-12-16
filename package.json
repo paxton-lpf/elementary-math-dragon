@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "msedge-tts": "^2.1.1",
+    "puppeteer-core": "^25.18.1"
+  }
+}
