@@ -41,7 +41,7 @@ node scripts/build-knowledge-pack.mjs \
 提交的只有 `data/knowledge/` 里的精简包。
 
 ## 上游和许可
-
+- 非常感谢 mathdragon-evolution 和 cn-math-taxonomy 两个仓库作者的贡献，本项目是在二者的基础上做了功能融合。
 - 玩法与程序来自 [mathdragon-evolution](https://github.com/moshowgame/mathdragon-evolution)（小火龙，Moshow郑锴），MIT。基线提交 `71be7db4646d45eb0ef365496431e10a0021e6a0`。这段历史在本仓库里，之后可以 `git fetch upstream && git merge upstream/main`。原来的说明在 `docs/mathdragon-README.md`。
 - 知识点、先修关系和题目来自 cn-math-taxonomy，标签 `v2026.12.11`，提交 `6361d637dbcfd1bfb0aa5e70828639911f6b50a1`，CC BY-NC 4.0。题目由 AI 生成，未经教师审核，不能代替教材。章节名称是人教版图谱字段。
 
