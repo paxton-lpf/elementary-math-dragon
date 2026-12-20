@@ -105,6 +105,8 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
 .level-card:hover { transform: translateY(-4px); }
 .level-card.selected { border-color: var(--c-yellow); background: #fffde7; transform: scale(1.05); box-shadow: var(--shadow-pop); }
 .level-big { font-size: 40px; font-weight: 900; color: var(--c-blue); }
+.level-big.compact { font-size: 28px; }
+.setup-volume { margin: -6px 0 12px; color: #6d4c41; font-weight: 700; }
 .level-tag { font-size: 13px; padding: 2px 10px; border-radius: 999px; margin-top: 6px; }
 .tag-easy { background: #c8e6c9; color: #2e7d32; }
 .tag-mid { background: #fff9c4; color: #f57f17; }
@@ -988,7 +990,7 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 .quiz-figure svg { width: 100%; height: auto; }
 .equation.prompt-mode { flex-direction: column; font-size: 28px; margin-top: 8px; }
 .options.options-texty { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 640px; }
-.option.compact { font-size: 18px; padding: 14px 8px; }
+.option.compact { font-size: 18px; padding: 14px 8px; white-space: nowrap; }
 .option.has-figure { font-size: 16px; padding: 10px; }
 .option-figure svg { width: 92px; height: 68px; display: block; margin: 0 auto 4px; }
 .result-topics { font-size: 18px; font-weight: 800; color: #e65100; }

@@ -1,12 +1,12 @@
 // 小火龙数学进化论 - 离线缓存 Service Worker
-const CACHE = 'mathdragon-v34';
+const CACHE = 'mathdragon-v35';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/icon.svg',
   './css/style.css',
-  './js/main.js', './js/quiz.js', './js/questions.js', './js/explain.js',
+  './js/main.js', './js/quiz.js', './js/questions.js', './js/explain.js', './js/levels.js',
   './js/dragon.js', './js/audio.js', './js/praise.js', './js/storage.js',
   './js/report.js', './js/learn.js', './js/pinyin.js', './js/english.js', './js/english-data.js',
   './js/split.js', './js/puzzle.js', './js/worksheet.js',

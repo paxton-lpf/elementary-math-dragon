@@ -5,6 +5,7 @@ import { assembleTopicQuiz } from './bank.js';
 import { ensureLoaded } from './knowledge.js';
 import { listPracticeRows } from './mastery.js';
 import { generateQuestions } from './questions.js';
+import { resolveVolume, tiersFor } from './levels.js';
 import { getProfile, getRawSave } from './storage.js';
 import { sfx } from './audio.js';
 
@@ -18,7 +19,6 @@ const MODULES = [
   { key: 'eq', label: '⚖️ 方程' },
   { key: 'mix', label: '🎲 混合' },
 ];
-const LEVELS = [{ key: 10, label: '10 以内' }, { key: 20, label: '20 以内' }, { key: 100, label: '100 以内' }];
 const COUNTS = [{ key: 10, label: '10 题' }, { key: 20, label: '20 题' }, { key: 30, label: '30 题' }, { key: 50, label: '50 题' }];
 const FLAGS = [{ key: 'answers', label: '📄 附答案页' }, { key: 'name', label: '✏️ 姓名/日期栏' }];
 const MODES = [
@@ -27,8 +27,22 @@ const MODES = [
   { key: 'chapter', label: '按章节' },
 ];
 
-const cfg = { mode: 'oral', module: 'add', level: 10, count: 20, answers: true, name: true, chapter: '' };
+const cfg = { mode: 'oral', module: 'add', rank: 'easy', level: 10, count: 20, answers: true, name: true, chapter: '' };
 let inited = false;
+
+function currentTiers() {
+  const vol = resolveVolume(getProfile());
+  const module = cfg.module === 'mix' ? 'add' : cfg.module;
+  return tiersFor(module, vol.grade, vol.semester);
+}
+
+function syncLevelFromRank() {
+  const tiers = currentTiers();
+  const picked = tiers.find(t => t.rank === cfg.rank) || tiers[0];
+  cfg.rank = picked.rank;
+  cfg.level = picked.id;
+  return tiers;
+}
 
 function escapeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -69,11 +83,17 @@ function answerOf(q) {
 
 /** 出题：混合模式按模块轮换，保证题型均匀 */
 function buildOralQuestions() {
-  if (cfg.module !== 'mix') return generateQuestions(cfg.module, cfg.level, cfg.count);
+  const vol = resolveVolume(getProfile());
+  if (cfg.module !== 'mix') {
+    const tier = tiersFor(cfg.module, vol.grade, vol.semester).find(t => t.rank === cfg.rank);
+    return generateQuestions(cfg.module, tier ? tier.id : cfg.level, cfg.count);
+  }
   const list = [];
   const keys = MODULES.map(m => m.key).filter(k => k !== 'mix');
   for (let i = 0; i < cfg.count; i++) {
-    list.push(...generateQuestions(keys[i % keys.length], cfg.level, 1));
+    const module = keys[i % keys.length];
+    const tier = tiersFor(module, vol.grade, vol.semester).find(t => t.rank === cfg.rank);
+    list.push(...generateQuestions(module, tier ? tier.id : cfg.level, 1));
   }
   return list;
 }
@@ -108,8 +128,9 @@ function paintSheet({ title, chapterLine, questions }) {
 function paintOral() {
   const qs = buildOralQuestions();
   const modName = MODULES.find(m => m.key === cfg.module).label.replace(/^\S+\s/, '');
+  const tier = currentTiers().find(t => t.rank === cfg.rank);
   paintSheet({
-    title: `小火龙数学练习卷 · ${modName}（${cfg.level} 以内）`,
+    title: `小火龙数学练习卷 · ${modName}（${tier ? `${tier.name} · ${tier.scope}` : cfg.level}）`,
     chapterLine: '',
     questions: qs,
   });
@@ -193,29 +214,26 @@ async function generate() {
   }
 }
 
-/** 初始化打印练习卷（懒加载，只绑一次） */
+function refreshWorksheetChrome() {
+  const tiers = syncLevelFromRank();
+  const levelItems = tiers.map(t => ({ key: t.rank, label: `${t.name} · ${t.scope}` }));
+  renderTabs('#ws-modes', MODES, k => k === cfg.mode, (k) => { cfg.mode = k; refreshWorksheetChrome(); generate(); });
+  renderTabs('#ws-modules', MODULES, k => k === cfg.module, (k) => { cfg.module = k; refreshWorksheetChrome(); generate(); });
+  renderTabs('#ws-levels', levelItems, k => k === cfg.rank, (k) => { cfg.rank = k; syncLevelFromRank(); generate(); });
+  renderTabs('#ws-counts', COUNTS, k => k === cfg.count, (k) => { cfg.count = k; generate(); });
+  renderTabs('#ws-flags', FLAGS, k => !!cfg[k], (k) => { cfg[k] = !cfg[k]; generate(); refreshWorksheetChrome(); });
+}
+
+/** 初始化打印练习卷。每次打开都按当前年级和上下册重画难度。 */
 export function initWorksheet() {
+  refreshWorksheetChrome();
+  generate();
   if (inited) return;
   inited = true;
-
-  const refresh = () => {
-    renderTabs('#ws-modes', MODES, k => k === cfg.mode, (k) => { cfg.mode = k; generate(); });
-    renderTabs('#ws-modules', MODULES, k => k === cfg.module, (k) => { cfg.module = k; generate(); });
-    renderTabs('#ws-levels', LEVELS, k => k === cfg.level, (k) => { cfg.level = k; generate(); });
-    renderTabs('#ws-counts', COUNTS, k => k === cfg.count, (k) => { cfg.count = k; generate(); });
-    refreshFlags();
-  };
-  // 选项是开关（可多选），每次点击后按当前状态重画
-  const refreshFlags = () => {
-    renderTabs('#ws-flags', FLAGS, k => !!cfg[k], (k) => { cfg[k] = !cfg[k]; generate(); refreshFlags(); });
-  };
-  refresh();
   $('#ws-chapter')?.addEventListener('change', (e) => {
     cfg.chapter = e.target.value;
     generate();
   });
-  generate();
-
   $('#ws-generate').addEventListener('click', () => { sfx.pickup(); generate(); });
   $('#ws-print').addEventListener('click', () => { sfx.pickup(); window.print(); });
 }

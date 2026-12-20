@@ -1,12 +1,8 @@
 // 题目规则校验：加/减/乘/除/方程 × 10/20/100 以内，校验取值范围、答案正确性、解析引擎无负数/无 undefined
 // 规则：「N 以内」= 两个数都在 1~N 之间（加减法的和/差可以超过 N）
 // 用法：node tools/test-questions.mjs
-import { readFileSync } from 'fs';
-
-// 浏览器端 ES Module 无依赖，用 data: URL 直接加载，无需浏览器
-const load = async (p) => import('data:text/javascript;base64,' + readFileSync(p).toString('base64'));
-const { generateQuestions } = await load('js/questions.js');
-const { buildExplanation } = await load('js/explain.js');
+import { generateQuestions } from '../js/questions.js';
+import { buildExplanation } from '../js/explain.js';
 
 const results = [];
 const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${extra ? ' · ' + extra : ''}`);

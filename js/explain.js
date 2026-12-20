@@ -6,11 +6,65 @@
  * @returns {{title:string, steps:{icon:string,text:string,math:string,final?:boolean}[]}}
  */
 export function buildExplanation(q) {
+  if (q.kind === 'remainder') return explainRemainder(q);
+  if (q.kind === 'chain' || q.kind === 'mix') return explainExpr(q);
   if (q.op === '+') return explainAdd(q);
   if (q.op === '−') return explainSub(q);
   if (q.op === '×') return explainMult(q);
   if (q.op === '÷') return explainDiv(q);
-  return explainEquation(q);
+  if (q.op === 'eq') return explainEquation(q);
+  return {
+    title: '这道题可以这样想',
+    steps: [
+      { icon: '👀', text: q.prompt || '看清算式', math: q.prompt || '' },
+      { icon: '🎉', text: '所以', math: `答案是 ${q.answerDisplay ?? q.answer}`, final: true },
+    ],
+  };
+}
+
+function explainRemainder({ a, b, quot, rem, answer }) {
+  const product = b * quot;
+  return {
+    title: `有余数的除法：${a} ÷ ${b}`,
+    steps: [
+      { icon: '🧠', text: `先想 ${b} 乘几最接近 ${a}，又不能超过 ${a}`, math: `${b} × ${quot} = ${product}` },
+      { icon: '➖', text: `再用总数减去已经分掉的`, math: `${a} − ${product} = ${rem}` },
+      { icon: '🎉', text: `余数 ${rem} 比除数 ${b} 小`, math: `${a} ÷ ${b} = ${answer}`, final: true },
+    ],
+  };
+}
+
+function explainExpr(q) {
+  const prompt = String(q.prompt || '').replace(' = ？', '').replace(' = ?', '');
+  const steps = [{ icon: '👀', text: '先看清运算顺序', math: prompt }];
+  if (q.kind === 'chain') {
+    const mid = q.op === '+' ? q.a + q.b : q.a - q.b;
+    steps.push({ icon: '➡️', text: '从左往右先算前两个数', math: `${q.a} ${q.op} ${q.b} = ${mid}` });
+    steps.push({ icon: '🎉', text: '再算第三个数', math: `${mid} ${q.op} ${q.c} = ${q.answer}`, final: true });
+    return { title: `连算解析：${prompt}`, steps };
+  }
+  if (Array.isArray(q.expr) && q.expr.includes('(')) {
+    const inner = q.prompt.includes('+') && q.prompt.trim().startsWith('(')
+      ? q.a + q.b
+      : q.prompt.trim().startsWith('(')
+        ? q.a - q.b
+        : q.b + q.c;
+    const innerText = q.prompt.trim().startsWith('(')
+      ? (q.prompt.includes('+') ? `${q.a} + ${q.b} = ${q.a + q.b}` : `${q.a} − ${q.b} = ${q.a - q.b}`)
+      : `${q.b} + ${q.c} = ${q.b + q.c}`;
+    steps.push({ icon: '📦', text: '小括号里的要先算', math: innerText });
+    steps.push({ icon: '🎉', text: '再算括号外面的乘法', math: `${prompt}，得 ${q.answer}`, final: true });
+    return { title: `混合运算：${prompt}`, steps };
+  }
+  if (q.prompt.includes('×') || q.prompt.includes('÷')) {
+    steps.push({ icon: '✖️', text: '有乘除又有加减时，先算乘除', math: prompt });
+    steps.push({ icon: '🎉', text: '再算加减', math: `${prompt}，得 ${q.answer}`, final: true });
+    return { title: `混合运算：${prompt}`, steps };
+  }
+  const mid = q.prompt.includes('+') ? q.a + q.b : q.a - q.b;
+  steps.push({ icon: '➡️', text: '只有加减时，从左往右算', math: `${q.a} ${q.prompt.includes('+') ? '+' : '−'} ${q.b} = ${mid}` });
+  steps.push({ icon: '🎉', text: '再算下一步', math: `${prompt}，得 ${q.answer}`, final: true });
+  return { title: `混合运算：${prompt}`, steps };
 }
 
 // ---------- 简单方程（天平法：两边同时变化） ----------
@@ -46,8 +100,21 @@ function explainEquation({ form, a, b, answer }) {
 function explainMult({ a, b, answer }) {
   const steps = [];
 
-  // 两位数 × 一位数：拆数法
+  // 多位数 × 一位数：拆数法
   if (a >= 10) {
+    if (a >= 100) {
+      const hundreds = Math.floor(a / 100) * 100;
+      const rest = a - hundreds;
+      steps.push({ icon: '✂️', text: `把 ${a} 拆成 ${hundreds} 和 ${rest}`, math: `${a} = ${hundreds} + ${rest}` });
+      steps.push({ icon: '💯', text: `整百先乘`, math: `${hundreds} × ${b} = ${hundreds * b}` });
+      if (rest > 0) {
+        steps.push({ icon: '1️⃣', text: `剩下的再乘`, math: `${rest} × ${b} = ${rest * b}` });
+        steps.push({ icon: '🎉', text: `加在一起`, math: `${hundreds * b} + ${rest * b} = ${answer}`, final: true });
+      } else {
+        steps.push({ icon: '🎉', text: `所以`, math: `${a} × ${b} = ${answer}`, final: true });
+      }
+      return { title: `拆数法：${a} × ${b}`, steps };
+    }
     const at = a - (a % 10), ao = a % 10;
     steps.push({ icon: '✂️', text: `把 ${a} 拆成 ${at} 和 ${ao}`, math: `${a} = ${at} + ${ao}` });
     steps.push({ icon: '🔟', text: `整十数先乘`, math: `${at} × ${b} = ${at * b}` });
@@ -122,6 +189,11 @@ function explainAdd({ a, b, answer }) {
     return { title: `凑十法：${a} + ${b}`, steps };
   }
 
+  // 三位数、万以内：按数位拆开再相加
+  if (a >= 100 || b >= 100) {
+    return explainWideAdd(a, b, answer);
+  }
+
   // 100 以内进位：进十法（先凑成整十）
   const onesA = a % 10;
   const usesA = onesA !== 0 && 10 - onesA <= b;
@@ -160,6 +232,10 @@ function explainSub({ a, b, answer }) {
   }
 
   const onesA = a % 10;
+
+  if (a >= 100 || b >= 100) {
+    return explainWideSub(a, b, answer);
+  }
 
   // 两位数减两位数：十位减十位、个位减个位，个位不够减向十位借 1
   if (b >= 10) {
@@ -205,6 +281,40 @@ function explainSub({ a, b, answer }) {
   steps.push({ icon: '1️⃣', text: `个位先减`, math: `${ao} − ${b} = ${ao - b}` });
   steps.push({ icon: '🎉', text: `十位不变，合起来`, math: `${at} + ${ao - b} = ${answer}`, final: true });
   return { title: `拆数法：${a} − ${b}`, steps };
+}
+
+function explainWideAdd(a, b, answer) {
+  const [ah, at, ao] = splitPlaces(a);
+  const [bh, bt, bo] = splitPlaces(b);
+  const ones = ao + bo;
+  const tens = at + bt + (ones >= 10 ? 10 : 0);
+  return {
+    title: `拆数法：${a} + ${b}`,
+    steps: [
+      { icon: '✂️', text: '按数位拆开再相加', math: `${a} = ${ah} + ${at} + ${ao}，${b} = ${bh} + ${bt} + ${bo}` },
+      { icon: '1️⃣', text: ones >= 10 ? '个位相加满十，向十位进 1' : '个位先加', math: `${ao} + ${bo} = ${ones}` },
+      { icon: '🔟', text: tens >= 100 ? '十位相加满十个十，向百位进 1' : '十位再加', math: `${at} + ${bt}${ones >= 10 ? ' + 10' : ''} = ${tens}` },
+      { icon: '🎉', text: '合在一起', math: `${a} + ${b} = ${answer}`, final: true },
+    ],
+  };
+}
+
+function explainWideSub(a, b, answer) {
+  return {
+    title: `拆数法：${a} − ${b}`,
+    steps: [
+      { icon: '✂️', text: '相同数位对齐，从个位减起', math: `${a} − ${b}` },
+      { icon: '1️⃣', text: (a % 10) < (b % 10) ? '个位不够减，向高位借 1' : '个位先减', math: `先看个位 ${a % 10} 和 ${b % 10}` },
+      { icon: '🎉', text: '减完就是差', math: `${a} − ${b} = ${answer}`, final: true },
+    ],
+  };
+}
+
+function splitPlaces(n) {
+  const ao = n % 10;
+  const at = Math.floor(n / 10) % 10 * 10;
+  const ah = Math.floor(n / 100) * 100;
+  return [ah, at, ao];
 }
 
 function splitTensOnes(n) {
