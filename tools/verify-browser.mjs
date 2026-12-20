@@ -156,7 +156,7 @@ check('weak sheet has a stem and the disclaimer', /\d/.test(sheet) && sheet.incl
 
 await page.click('#btn-back-print');
 await page.evaluate(() => document.querySelector('[data-module="add"]').click());
-await page.click('#level-grid [data-level="10"]');
+await page.click('#level-grid .level-card');
 await page.click('#btn-start');
 await page.waitForSelector('#screen-quiz:not(.hidden) #num-a');
 const oral = await page.evaluate(() => ({
@@ -166,6 +166,10 @@ const oral = await page.evaluate(() => ({
 }));
 check('free practice still shows a + b', oral.stemHidden && oral.op === '+' && Number(oral.a) >= 1, JSON.stringify(oral));
 await page.click('#btn-quit');
+await page.evaluate(() => document.querySelector('[data-module="add"]').click());
+const setup2 = await page.$eval('#screen-setup', el => el.innerText);
+check('grade 2 setup uses 100以内 baseline', setup2.includes('100') && !/10\s*以内/.test(setup2) && setup2.includes('简单'), setup2.slice(0, 160));
+await page.click('#btn-back-home');
 
 for (const mod of ['py', 'en', 'eq', 'puzzle']) {
   await page.evaluate((m) => document.querySelector(`[data-module="${m}"]`).click(), mod);

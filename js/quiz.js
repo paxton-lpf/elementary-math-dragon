@@ -2,6 +2,7 @@
 // 自由练习仍走 a ? b。知识点关卡可以带题干、图形和文字解析。
 
 import { generateQuestions, questionsFromWrongs } from './questions.js';
+import { levelLabel } from './levels.js';
 import { buildExplanation } from './explain.js';
 import { sfx, speak } from './audio.js';
 import { nextPraise } from './praise.js';
@@ -172,12 +173,12 @@ function renderOptions(q) {
   const optionsEl = $('#options');
   optionsEl.innerHTML = '';
   const views = (q.options || []).map(optionView);
-  const texty = views.some(v => v.figure || [...v.label].length > 5);
+  const texty = views.some(v => v.figure || [...v.label].length > 4 || /余/.test(v.label));
   optionsEl.classList.toggle('options-texty', texty);
   views.forEach(v => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'option' + (v.figure ? ' has-figure' : '') + ([...v.label].length > 5 ? ' compact' : '');
+    btn.className = 'option' + (v.figure ? ' has-figure' : '') + ([...v.label].length > 4 || /余/.test(v.label) ? ' compact' : '');
     btn.dataset.value = v.value;
     btn.dataset.label = v.label;
     if (v.figure) {
@@ -330,7 +331,11 @@ async function answer(raw, optionEl) {
   } else {
     // ❌ 答错
     if (q.topicId) state.wrongs.push({ topicId: q.topicId, questionId: q.questionId, prompt: q.prompt, answer: q.answer, wrong: shown });
-    else state.wrongs.push({ a: q.a, b: q.b, op: q.op, form: q.form, answer: q.answer, wrong: given });
+    else state.wrongs.push({
+      a: q.a, b: q.b, op: q.op, form: q.form, answer: q.answer, wrong: given,
+      prompt: q.prompt || '', options: q.options, kind: q.kind || '', c: q.c, expr: q.expr,
+      quot: q.quot, rem: q.rem, answerDisplay: q.answerDisplay,
+    });
     content.textContent = shown;
     box.classList.add('wrong');
     optionEl.style.visibility = 'hidden';
@@ -609,7 +614,7 @@ function drawShareCard(canvas, { correct, stars, module, level }) {
 
   ctx.fillStyle = '#42a5f5';
   ctx.font = 'bold 26px "Microsoft YaHei", sans-serif';
-  ctx.fillText(`${MODULE_NAMES[module] || module} · ${level} 以内`, W / 2, 145);
+  ctx.fillText(`${MODULE_NAMES[module] || module} · ${levelLabel(module, level)}`, W / 2, 145);
 
   ctx.fillStyle = '#ff7043';
   ctx.font = 'bold 110px "Microsoft YaHei", sans-serif';

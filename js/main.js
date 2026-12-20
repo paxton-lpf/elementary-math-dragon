@@ -9,6 +9,7 @@ import { getHomeStats, getProfile, getRawSave } from './storage.js';
 import { sfx } from './audio.js';
 import { initProfile, openProfile } from './profile.js';
 import { initToday, openToday, startTopicByIds } from './today.js';
+import { resolveVolume, tiersFor, volumeCaption } from './levels.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
@@ -55,7 +56,7 @@ function init() {
       $('#btn-start').disabled = true;
       $('#setup-title').textContent = MODULE_TITLES[setup.module];
       $('#count-block').classList.remove('hidden');
-      $$('#level-grid .level-card').forEach(l => l.classList.remove('selected'));
+      renderLevelGrid();
       $$('#count-grid .count-pill').forEach(p => p.classList.toggle('selected', p.dataset.count === '10'));
       showScreen('setup');
       sfx.pickup();
@@ -70,7 +71,7 @@ function init() {
     $('#btn-start').disabled = true;
     $('#setup-title').textContent = '⏱️ 1分钟口算王';
     $('#count-block').classList.add('hidden');
-    $$('#level-grid .level-card').forEach(l => l.classList.remove('selected'));
+    renderLevelGrid();
     showScreen('setup');
     sfx.pickup();
   });
@@ -224,7 +225,7 @@ function init() {
 
   // 版本号 + 检查更新：清理 Service Worker 与 Cache Storage 并强制刷新
   // 注意：只清 caches（HTTP 缓存），localStorage（星星/错题本/打卡）完全不动
-  const APP_VERSION = 'v2026.12.16.1';
+  const APP_VERSION = 'v2026.12.20.1';
   $('#app-version').textContent = APP_VERSION;
   $('#btn-hard-reload').addEventListener('click', async () => {
     const btn = $('#btn-hard-reload');
@@ -287,15 +288,15 @@ function init() {
   // 返回首页
   $('#btn-back-home').addEventListener('click', () => showScreen('home'));
 
-  // 选择难度
-  $$('#level-grid .level-card').forEach(card => {
-    card.addEventListener('click', () => {
-      setup.level = Number(card.dataset.level);
-      $$('#level-grid .level-card').forEach(l => l.classList.remove('selected'));
-      card.classList.add('selected');
-      $('#btn-start').disabled = false;
-      sfx.pickup();
-    });
+  // 选择难度：卡片按当前年级和上下册重画，用事件委托
+  $('#level-grid').addEventListener('click', (e) => {
+    const card = e.target.closest('.level-card');
+    if (!card) return;
+    setup.level = Number(card.dataset.level);
+    $$('#level-grid .level-card').forEach(l => l.classList.remove('selected'));
+    card.classList.add('selected');
+    $('#btn-start').disabled = false;
+    sfx.pickup();
   });
 
   // 选择题数（默认 10）
@@ -377,6 +378,22 @@ function renderHomeStats() {
       ? `${profile.displayName ? profile.displayName + ' · ' : ''}${profile.grade}年级${profile.semester}册 · 换一册`
       : '还没选年级 · 点这里选';
   }
+}
+
+function renderLevelGrid() {
+  const profile = getProfile();
+  const vol = resolveVolume(profile);
+  const module = setup.mode === 'challenge' ? 'add' : setup.module;
+  const tiers = tiersFor(module || 'add', vol.grade, vol.semester);
+  const hint = $('#setup-volume');
+  if (hint) hint.textContent = volumeCaption(profile);
+  $('#level-grid').innerHTML = tiers.map(t => `
+    <button class="level-card" data-level="${t.id}" type="button">
+      <span class="level-big${String(t.big).length > 2 ? ' compact' : ''}">${t.big}</span>
+      <span>${t.unit}</span>
+      <span class="level-tag ${t.tagClass}">${t.tag}</span>
+    </button>
+  `).join('');
 }
 
 function showScreen(name) {

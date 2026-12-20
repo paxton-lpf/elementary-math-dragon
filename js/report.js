@@ -4,6 +4,7 @@ import { questionFromWrong } from './adapter.js';
 import { ensureLoaded, hardPrereqsOf } from './knowledge.js';
 import { deriveStatus, dueTopicIds, listPracticeRows } from './mastery.js';
 import { getReport } from './storage.js';
+import { levelLabel as oralLevelLabel } from './levels.js';
 
 const MODULE_NAMES = {
   add: '加法', sub: '减法', mult: '乘法', div: '除法', eq: '方程',
@@ -29,6 +30,7 @@ let lastIndex = null;
 function levelLabel(module, level) {
   if (module === 'topic') return `${level} 年级`;
   if (LEVEL_NAMES[module] && LEVEL_NAMES[module][level]) return LEVEL_NAMES[module][level];
+  if (['add', 'sub', 'mult', 'div', 'eq'].includes(module)) return oralLevelLabel(module, level);
   return `${level} 以内`;
 }
 
@@ -149,7 +151,7 @@ export function renderReport() {
       </div>`
       : `
       <div class="wrong-item">
-        <span class="wrong-expr">${escapeText(w.a)} ${escapeText(w.op)} ${escapeText(w.b)} = ${escapeText(w.answer)}</span>
+        <span class="wrong-expr">${escapeText(w.prompt ? String(w.prompt).replace(/\s*=\s*[？?]\s*$/, '') : `${w.a} ${w.op} ${w.b}`)} = ${escapeText(w.answerDisplay ?? w.answer)}</span>
         <span class="wrong-mine">孩子答了 ${escapeText(w.wrong)}</span>
         <span class="wrong-date">${escapeText(w.date)}</span>
       </div>`).join('');

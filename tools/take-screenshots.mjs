@@ -93,7 +93,7 @@ console.log('✓ 01-home');
 
 // 02 加法答题
 await click('.module-card[data-module="add"]');
-await click('.level-card[data-level="10"]');
+await click('#level-grid .level-card');
 await click('#btn-start');
 await sleep(900);
 await shot('02-quiz-add');
@@ -132,7 +132,7 @@ console.log('✓ 04-result');
 await click('#btn-home');
 await sleep(400);
 await click('#btn-challenge');
-await click('.level-card[data-level="10"]');
+await click('#level-grid .level-card');
 await click('#btn-start');
 await sleep(900);
 await shot('05-challenge');
@@ -142,7 +142,7 @@ console.log('✓ 05-challenge');
 await click('#btn-quit');
 await sleep(400);
 await click('.module-card[data-module="eq"]');
-await click('.level-card[data-level="10"]');
+await click('#level-grid .level-card');
 await click('#btn-start');
 await sleep(900);
 await shot('06-equation');
