@@ -21,6 +21,7 @@ node tools/test-knowledge.mjs
 node tools/test-questions.mjs
 node tools/test-levels.mjs
 node tools/test-data.mjs
+node tools/test-worksheet.mjs
 ```
 
 `tools/test-sync.mjs` 用无头 Chrome 或 Edge 走一遍旧的同步流程。需要先 `npm install`。Linux 和 Windows 的浏览器路径都认。

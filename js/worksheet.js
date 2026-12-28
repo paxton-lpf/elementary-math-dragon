@@ -1,12 +1,12 @@
 // 打印练习卷：自由口算仍按模块出题；也可以按薄弱知识点或当前册章节出卷。
 
-import { safeSvg } from './adapter.js';
-import { assembleTopicQuiz } from './bank.js';
+import { isSupported, safeSvg, toQuizQuestion } from './adapter.js';
 import { ensureLoaded } from './knowledge.js';
 import { listPracticeRows } from './mastery.js';
 import { generateQuestions } from './questions.js';
 import { resolveVolume, tiersFor } from './levels.js';
 import { getProfile, getRawSave } from './storage.js';
+import { canGenerate, generateForTopic } from './topic-gen.js';
 import { sfx } from './audio.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -26,14 +26,29 @@ const MODES = [
   { key: 'weak', label: '薄弱知识点' },
   { key: 'chapter', label: '按章节' },
 ];
+const GRADE_CN = { 1: '一', 2: '二', 3: '三' };
+const BLANK_HTML = '<span class="ws-blank ws-blank-inline" aria-hidden="true"></span>';
+const GEN_GUARD_PER_QUESTION = 40;
+const MIN_GEN_GUARD = 80;
 
-const cfg = { mode: 'oral', module: 'add', rank: 'easy', level: 10, count: 20, answers: true, name: true, chapter: '' };
+export function mixScopeLabel(grade, semester) {
+  const gradeName = GRADE_CN[grade] || String(grade);
+  const term = semester === '下' ? '下' : '上';
+  return `${gradeName}年级${term}册混合`;
+}
+
+const cfg = { mode: 'oral', module: 'add', rank: 'easy', level: 10, count: 20, answers: false, name: true, chapter: '' };
 let inited = false;
 
 function currentTiers() {
   const vol = resolveVolume(getProfile());
-  const module = cfg.module === 'mix' ? 'add' : cfg.module;
-  return tiersFor(module, vol.grade, vol.semester);
+  if (cfg.module === 'mix') {
+    return tiersFor('add', vol.grade, vol.semester).map(t => ({
+      ...t,
+      scope: mixScopeLabel(vol.grade, vol.semester),
+    }));
+  }
+  return tiersFor(cfg.module, vol.grade, vol.semester);
 }
 
 function syncLevelFromRank() {
@@ -48,10 +63,133 @@ function escapeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
+/** 题面规范化，用来判断两道打印题是不是同一道。 */
+export function questionPrintKey(q) {
+  if (!q) return '';
+  const raw = q.prompt
+    ? String(q.prompt)
+    : q.op === 'eq'
+      ? `eq:${q.form || ''}:${q.a}:${q.b}`
+      : `${q.a ?? ''}${q.op ?? ''}${q.b ?? ''}${q.c != null ? `:${q.c}` : ''}`;
+  return raw
+    .replace(/\s+/g, '')
+    .replace(/[＋]/g, '+')
+    .replace(/[－−]/g, '-')
+    .replace(/[×xX]/g, '×')
+    .replace(/[÷]/g, '÷')
+    .replace(/[＝]/g, '=')
+    .replace(/[？?]/g, '?');
+}
+
+function fillBlanks(text) {
+  return escapeText(text).replaceAll('□', BLANK_HTML);
+}
+
+/** 打印题面：未知数位置放填空线，只有求结果的算式才在等号后留空。 */
+export function formatWorksheetStem(q) {
+  if (q?.op === 'eq' && !q.prompt) {
+    const a = escapeText(q.a);
+    const b = escapeText(q.b);
+    if (q.form === 'x+a') return { html: `${BLANK_HTML} + ${a} = ${b}`, trailingBlank: false };
+    if (q.form === 'x-a') return { html: `${BLANK_HTML} − ${a} = ${b}`, trailingBlank: false };
+    if (q.form === 'a×x') return { html: `${a} × ${BLANK_HTML} = ${b}`, trailingBlank: false };
+    return { html: `${BLANK_HTML} ÷ ${a} = ${b}`, trailingBlank: false };
+  }
+  if (q?.prompt) {
+    const raw = String(q.prompt).trim();
+    if (raw.includes('□')) return { html: fillBlanks(raw), trailingBlank: false };
+    if (/=\s*[？?]\s*$/.test(raw)) {
+      const stem = raw.replace(/=\s*[？?]\s*$/, '=');
+      return { html: `${escapeText(stem)} ${BLANK_HTML}`, trailingBlank: false };
+    }
+    return { html: escapeText(raw), trailingBlank: true };
+  }
+  if (q?.op && q.a != null && q.b != null) {
+    return { html: `${escapeText(q.a)} ${escapeText(q.op)} ${escapeText(q.b)} =`, trailingBlank: true };
+  }
+  return { html: escapeText(textOf(q || {})), trailingBlank: true };
+}
+
+export function shortfallNotice(uniqueCount, requested) {
+  if (!(uniqueCount < requested)) return '';
+  return `当前范围共有 ${uniqueCount} 道不重复题，已全部列出。`;
+}
+
+function takeUnique(questions, seenKeys, q, count) {
+  if (!q || questions.length >= count) return false;
+  const key = questionPrintKey(q);
+  if (!key || seenKeys.has(key)) return false;
+  seenKeys.add(key);
+  questions.push(q);
+  return true;
+}
+
+function pullBankRoundRobin(rows, field, questions, seenKeys, count) {
+  let progressed = true;
+  while (questions.length < count && progressed) {
+    progressed = false;
+    for (const row of rows) {
+      if (questions.length >= count) break;
+      while (row[field].length) {
+        const raw = row[field].shift();
+        const q = toQuizQuestion(raw, { topicName: row.topic.name });
+        if (takeUnique(questions, seenKeys, q, count)) {
+          progressed = true;
+          break;
+        }
+      }
+    }
+  }
+}
+
+/** 按章节或薄弱知识点组卷：先静态题，再同主题变式，绝不重复凑数。 */
+export function assemblePrintQuestions(topics, index, data, count) {
+  const questions = [];
+  const seenKeys = new Set();
+  const rows = (topics || []).map(topic => {
+    const seen = new Set(data?.mastery?.[topic.id]?.seen || []);
+    const playable = (index.questionsByTopic.get(topic.id) || []).filter(isSupported);
+    return {
+      topic,
+      unused: playable.filter(q => !seen.has(q.id)),
+      used: playable.filter(q => seen.has(q.id)),
+    };
+  });
+  pullBankRoundRobin(rows, 'unused', questions, seenKeys, count);
+  pullBankRoundRobin(rows, 'used', questions, seenKeys, count);
+
+  const generators = (topics || []).filter(t => canGenerate(t.id));
+  const usedIds = new Set(questions.map(q => q.questionId).filter(Boolean));
+  let guard = 0;
+  const maxGuard = Math.max(MIN_GEN_GUARD, count * GEN_GUARD_PER_QUESTION);
+  while (questions.length < count && generators.length && guard < maxGuard) {
+    const topic = generators[guard % generators.length];
+    guard += 1;
+    const batch = generateForTopic(topic.id, 1, { topicName: topic.name, avoid: [...usedIds] });
+    const q = batch[0];
+    if (!q) continue;
+    if (q.questionId) usedIds.add(q.questionId);
+    takeUnique(questions, seenKeys, q, count);
+  }
+
+  return {
+    questions,
+    requested: count,
+    uniqueCount: questions.length,
+    short: questions.length < count,
+  };
+}
+
 /** 渲染一组可切换的标签 */
 function renderTabs(sel, items, getActive, onPick) {
   const box = $(sel);
   if (!box) return;
+  const paintActive = (root) => {
+    [...root.children].forEach((child, i) => {
+      const item = items[i];
+      if (item) child.classList.toggle('active', !!getActive(item.key));
+    });
+  };
   box.innerHTML = '';
   items.forEach((it) => {
     const btn = document.createElement('button');
@@ -61,7 +199,8 @@ function renderTabs(sel, items, getActive, onPick) {
     btn.addEventListener('click', () => {
       sfx.pickup();
       onPick(it.key);
-      [...box.children].forEach(c => c.classList.toggle('active', c === btn));
+      const root = $(sel);
+      if (root) paintActive(root);
     });
     box.appendChild(btn);
   });
@@ -98,19 +237,23 @@ function buildOralQuestions() {
   return list;
 }
 
-function paintSheet({ title, chapterLine, questions }) {
+function paintSheet({ title, chapterLine, notice, questions }) {
   const head = cfg.name
     ? `<div class="ws-meta"><span>姓名：__________</span><span>日期：____月____日</span><span>用时：______ 分钟</span><span>得分：______</span></div>`
     : '';
   const chapter = chapterLine ? `<p class="ws-chapter">${escapeText(chapterLine)}</p>` : '';
+  const note = notice ? `<p class="ws-note">${escapeText(notice)}</p>` : '';
   const wrapped = questions.some(q => q.prompt);
-  const body = questions.map((q, i) => `
+  const body = questions.map((q, i) => {
+    const stem = formatWorksheetStem(q);
+    return `
     <div class="ws-q">
       <span class="ws-no">${i + 1}.</span>
-      <span class="ws-expr${q.prompt ? ' wrap' : ''}">${escapeText(textOf(q))}</span>
+      <span class="ws-expr${q.prompt ? ' wrap' : ''}">${stem.html}</span>
       ${q.figure ? `<span class="ws-figure">${safeSvg(q.figure)}</span>` : ''}
-      <span class="ws-blank"></span>
-    </div>`).join('');
+      ${stem.trailingBlank ? '<span class="ws-blank"></span>' : ''}
+    </div>`;
+  }).join('');
   const answers = cfg.answers
     ? `<div class="ws-answers"><h2>参考答案</h2><p>${questions.map((q, i) => `${i + 1}) ${escapeText(answerOf(q))}`).join('　')}</p></div>`
     : '';
@@ -118,6 +261,7 @@ function paintSheet({ title, chapterLine, questions }) {
     <div class="ws-paper">
       <h1 class="ws-title">${escapeText(title)}</h1>
       ${chapter}
+      ${note}
       ${head}
       <div class="ws-grid${wrapped ? ' wrap' : ''}">${body}</div>
       ${answers}
@@ -132,22 +276,9 @@ function paintOral() {
   paintSheet({
     title: `小火龙数学练习卷 · ${modName}（${tier ? `${tier.name} · ${tier.scope}` : cfg.level}）`,
     chapterLine: '',
+    notice: '',
     questions: qs,
   });
-}
-
-async function topicQuestions(topics) {
-  const index = await ensureLoaded();
-  const data = getRawSave();
-  const per = Math.max(1, Math.ceil(cfg.count / Math.max(topics.length, 1)));
-  const questions = [];
-  for (const topic of topics) {
-    if (questions.length >= cfg.count) break;
-    const seen = data.mastery?.[topic.id]?.seen || [];
-    const batch = assembleTopicQuiz(topic, index.questionsByTopic.get(topic.id) || [], per, seen);
-    questions.push(...batch);
-  }
-  return { index, questions: questions.slice(0, cfg.count) };
 }
 
 async function paintKnowledge() {
@@ -182,9 +313,14 @@ async function paintKnowledge() {
     $('#print-sheet').innerHTML = `<div class="ws-paper"><h1 class="ws-title">${escapeText(title)}</h1><p>${escapeText(chapterLine || '这一册还没有可打印的题。')}</p></div>`;
     return;
   }
-  const built = await topicQuestions(topics);
+  const built = assemblePrintQuestions(topics, index, getRawSave(), cfg.count);
   if (!chapterLine) chapterLine = '章节：' + [...new Set(topics.map(t => t.chapter))].join('；');
-  paintSheet({ title, chapterLine, questions: built.questions });
+  paintSheet({
+    title,
+    chapterLine,
+    notice: shortfallNotice(built.uniqueCount, cfg.count),
+    questions: built.questions,
+  });
 }
 
 function fillChapterSelect(groups) {

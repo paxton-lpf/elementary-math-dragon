@@ -173,12 +173,14 @@ function renderOptions(q) {
   const optionsEl = $('#options');
   optionsEl.innerHTML = '';
   const views = (q.options || []).map(optionView);
-  const texty = views.some(v => v.figure || [...v.label].length > 4 || /余/.test(v.label));
+  const cjk = (s) => /[\u4e00-\u9fff]/.test(s);
+  const texty = views.some(v => v.figure || [...v.label].length > 4 || /余/.test(v.label) || cjk(v.label));
   optionsEl.classList.toggle('options-texty', texty);
   views.forEach(v => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'option' + (v.figure ? ' has-figure' : '') + ([...v.label].length > 4 || /余/.test(v.label) ? ' compact' : '');
+    const compact = v.figure || [...v.label].length > 4 || /余/.test(v.label) || cjk(v.label);
+    btn.className = 'option' + (v.figure ? ' has-figure' : '') + (compact ? ' compact' : '');
     btn.dataset.value = v.value;
     btn.dataset.label = v.label;
     if (v.figure) {
