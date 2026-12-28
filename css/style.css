@@ -174,7 +174,7 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
   gap: 12px;
   margin: 26px 0 34px;
-  font-size: clamp(40px, 9vw, 68px);
+  font-size: clamp(46px, 11vw, 80px);
   font-weight: 900;
 }
 .num {
@@ -211,6 +211,9 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   border: 6px dashed var(--c-primary);
   border-radius: 28px;
   color: #b0b0b0;
+  word-break: break-word;
+  line-height: 1.15;
+  text-align: center;
   transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
 }
 .equation.prompt-mode .answer-box {
@@ -218,7 +221,6 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   min-width: min(300px, 88vw); min-height: 108px;
   font-size: clamp(36px, 7vw, 52px);
 }
-.answer-box.drag-over { transform: scale(1.08); border-style: solid; background: #ffe0b2; }
 .answer-box.correct { border-style: solid; border-color: var(--c-green); background: #c8e6c9; color: #1b5e20; animation: bounce 0.5s ease; }
 .answer-box.wrong { border-style: solid; border-color: var(--c-red); background: #ffcdd2; color: #b71c1c; animation: shake 0.45s ease; }
 
@@ -235,29 +237,20 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   border: 4px solid #fff;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
-  cursor: grab;
-  touch-action: none;
+  cursor: pointer;
+  touch-action: manipulation;
   transition: transform 0.15s ease;
 }
 .option:nth-child(1) { border-color: #ffcc80; }
 .option:nth-child(2) { border-color: #a5d6a7; }
 .option:nth-child(3) { border-color: #90caf9; }
 .option:nth-child(4) { border-color: #ce93d8; }
-.option:hover { transform: translateY(-5px) rotate(-1deg); }
-.option.dragging { opacity: 0.45; cursor: grabbing; }
+.option:hover:not(:disabled) { transform: translateY(-5px) rotate(-1deg); }
+.option:active:not(:disabled) { transform: scale(0.96); }
+.option:disabled { cursor: default; opacity: 1; }
 .option.faded { opacity: 0.3; pointer-events: none; }
 .option.is-correct-reveal { background: #c8e6c9; animation: bounce 0.6s ease; }
-
-.drag-ghost {
-  position: fixed; z-index: 200;
-  pointer-events: none;
-  padding: 18px 30px;
-  font-size: 34px; font-weight: 900;
-  background: #fff; border: 4px solid var(--c-yellow);
-  border-radius: 20px;
-  box-shadow: 0 12px 30px rgba(0,0,0,0.25);
-  transform: translate(-50%, -50%) scale(1.1);
-}
+.option.is-wrong-reveal { background: #ffcdd2; animation: shake 0.45s ease; }
 
 /* ---------- 错题解析 ---------- */
 .explain-panel {
@@ -994,15 +987,17 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
   width: min(420px, 100%); padding: 12px 14px; font: inherit; font-size: 18px;
   border: 3px solid #ffe082; border-radius: 16px; background: #fff;
 }
-.quiz-kicker { margin: 0 auto 6px; text-align: center; font-weight: 800; color: #ef6c00; }
+.quiz-kicker { margin: 0 auto 6px; text-align: center; font-weight: 800; font-size: clamp(18px, 3.4vw, 22px); color: #ef6c00; }
 .quiz-stem { width: 100%; }
 .quiz-prompt {
-  max-width: 680px; margin: 0 auto 8px; font-size: 22px; font-weight: 800;
-  line-height: 1.5; text-align: center;
+  max-width: 720px; margin: 0 auto 8px; padding: 0 8px;
+  font-size: clamp(26px, 5.6vw, 34px); font-weight: 800;
+  line-height: 1.45; text-align: center; overflow-wrap: anywhere; text-wrap: balance;
 }
 .quiz-figure { max-width: 280px; margin: 0 auto 8px; }
 .quiz-figure svg { width: 100%; height: auto; }
-.equation.prompt-mode { flex-direction: column; font-size: 28px; margin-top: 8px; }
+.equation.prompt-mode { flex-direction: column; font-size: clamp(28px, 6vw, 36px); margin-top: 8px; }
+.equation.prompt-mode:has(.answer-box.hidden) { margin-bottom: 22px; }
 .options.options-texty { grid-template-columns: repeat(2, minmax(148px, 1fr)); max-width: 680px; gap: 16px; }
 .option.compact { font-size: clamp(18px, 3.6vw, 22px); padding: 16px 14px; white-space: normal; line-height: 1.35; word-break: normal; }
 .option .option-text { display: inline-block; max-width: 100%; }

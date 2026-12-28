@@ -1,4 +1,4 @@
-// 把图谱题 / 生成题收成答题页能拖的选项。判分也走这里。
+// 把图谱题 / 生成题收成答题页能点的选项。判分也走这里。
 
 import { makeOptions } from './questions.js';
 
@@ -135,6 +135,29 @@ export function toQuizQuestion(q, { topicName = '' } = {}) {
     layout: 'prompt',
     explainText: true,
   };
+}
+
+/** 算式题保留问号框；完整句子、概念题和应用题不显示。 */
+export function showsAnswerBox(q) {
+  if (!q) return false;
+  if (q.op === 'eq') return true;
+  const usePrompt = q.layout === 'prompt' || (q.prompt && !q.op);
+  if (!usePrompt) return true;
+  return isEquationStem(q.prompt);
+}
+
+function isEquationStem(prompt) {
+  let s = String(prompt || '').trim();
+  if (!s) return false;
+  s = s.replace(/先写商[，,]?\s*再写余数[。.]?$/, '').trim();
+  const cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (/[。]/.test(s) && cjk >= 4) return false;
+  const hasEq = /[=＝]/.test(s);
+  const hasOp = /[+＋\-−×÷]/.test(s);
+  const hasBlank = /[□？?]/.test(s);
+  if (!(hasEq && hasOp)) return false;
+  if (cjk <= 8) return true;
+  return hasBlank && !/[。]/.test(String(prompt || ''));
 }
 
 export function answersEqual(given, question) {

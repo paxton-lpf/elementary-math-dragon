@@ -3,7 +3,7 @@
 import { readFileSync, statSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import { answersEqual, isSupported, toQuizQuestion } from '../js/adapter.js';
+import { answersEqual, isSupported, showsAnswerBox, toQuizQuestion } from '../js/adapter.js';
 import { assembleTopicQuiz } from '../js/bank.js';
 import { buildIndex, hardPrereqsOf, topicsFor } from '../js/knowledge.js';
 import {
@@ -136,6 +136,25 @@ const numeric = pack.questions.find(q => q.type === 'numeric' && /^-?\d+$/.test(
 const numericQuiz = toQuizQuestion(numeric, { topicName: '口算' });
 check('numeric options include the answer', numericQuiz.options.some(o => o.value === String(numeric.answer)));
 check('answersEqual accepts alternate text', answersEqual('八分之一', { answer: '1/8', accept: ['八分之一'] }));
+check('equation layout keeps the answer box', showsAnswerBox({ a: 3, b: 4, op: '×', layout: 'equation' }));
+check('equation kingdom keeps the answer box', showsAnswerBox({ op: 'eq', form: 'x+a', a: 3, b: 8 }));
+check('chain equation prompt keeps the answer box', showsAnswerBox({ layout: 'prompt', prompt: '3 + 4 + 5 = ？', op: '+' }));
+check('mix equation prompt keeps the answer box', showsAnswerBox({ layout: 'prompt', prompt: '(2 + 3) × 4 = ？', op: '×' }));
+check('remainder equation prompt keeps the answer box', showsAnswerBox({ layout: 'prompt', prompt: '44 ÷ 7 = ？先写商，再写余数。', op: '÷' }));
+check('blank equation sentence keeps the answer box', showsAnswerBox({ layout: 'prompt', prompt: '□＋250＝600，□是多少？' }));
+const sortQ = toQuizQuestion(pack.questions.find(q => q.id === 'cnm_p037_q1'), { topicName: '分类与整理' });
+check('分类与整理 sentence hides the answer box', !showsAnswerBox(sortQ), sortQ.prompt);
+check('word problem hides the answer box', !showsAnswerBox({ layout: 'prompt', prompt: '每盘 3 个苹果，有 4 盘。一共有多少个？' }));
+check('concept sentence hides the answer box', !showsAnswerBox({ layout: 'prompt', prompt: '5 比 3 大几？' }));
+check('spoken arithmetic hides the answer box', !showsAnswerBox({ layout: 'prompt', prompt: '60÷3 等于多少？' }));
+let boxScanOk = true, boxScanWhy = '';
+for (const raw of pack.questions) {
+  const quizQ = toQuizQuestion(raw, { topicName: '' });
+  const show = showsAnswerBox(quizQ);
+  const sentence = /[。]/.test(quizQ.prompt || '') && !/先写商/.test(quizQ.prompt || '');
+  if (sentence && show) { boxScanOk = false; boxScanWhy = raw.id + ' ' + quizQ.prompt; break; }
+}
+check('bank sentences do not keep a leftover answer box', boxScanOk, boxScanWhy);
 
 const local = {
   totalStars: 1, streakDays: 1, lastDone: '2026-12-16',

@@ -67,7 +67,14 @@ async function answerRound(count = 10) {
       if (!opt) throw new Error('没有正确选项 ' + q.answer);
       opt.id = 'right-pick';
     });
+    const picked = await page.$eval('#right-pick', el => el.dataset.label || el.textContent.trim());
     await page.click('#right-pick');
+    const boxVisible = await page.evaluate(() => {
+      const box = document.querySelector('#answer-box');
+      return !!(box && !box.classList.contains('hidden') && box.getClientRects().length);
+    });
+    const filled = await page.$eval('#answer-content', el => el.textContent);
+    if (boxVisible && filled !== picked) throw new Error('点击后问号框未显示所选答案: ' + filled + ' vs ' + picked);
     await page.waitForFunction((prev) => {
       const result = !document.querySelector('#screen-result').classList.contains('hidden');
       const progress = document.querySelector('#progress-text').textContent;
@@ -90,6 +97,18 @@ try {
   await page.waitForSelector('#screen-quiz:not(.hidden)');
   const q1 = await page.evaluate(async () => (await import('./js/quiz.js')).getCurrentQuestion());
   check('1上简单档题目在10附近', q1 && q1.a <= 10 && q1.b <= 10, JSON.stringify(q1));
+  const box1 = await page.evaluate(() => {
+    const box = document.querySelector('#answer-box');
+    const eq = document.querySelector('#equation');
+    return {
+      boxVisible: !!(box && !box.classList.contains('hidden') && box.getClientRects().length),
+      mark: document.querySelector('#answer-content')?.textContent,
+      hint: document.querySelector('#question-bubble')?.textContent || '',
+      eqSize: eq ? parseFloat(getComputedStyle(eq).fontSize) : 0,
+    };
+  });
+  check('1上答题页保留问号框且改为点击提示', box1.boxVisible && box1.mark === '?' && /点/.test(box1.hint) && !/拖/.test(box1.hint), JSON.stringify(box1));
+  check('1上算式字号已放大', box1.eqSize >= 46, String(box1.eqSize));
   await page.screenshot({ path: `${OUT}/quiz-1shang-add.png` });
   await answerRound(10);
   await page.waitForSelector('#screen-result:not(.hidden)');
@@ -140,6 +159,11 @@ try {
   await page.waitForSelector('#screen-quiz:not(.hidden)');
   const qRem = await page.evaluate(async () => (await import('./js/quiz.js')).getCurrentQuestion());
   check('2下有余数除法带题干', qRem && qRem.kind === 'remainder' && /余/.test(String(qRem.answer)), JSON.stringify(qRem));
+  const remBox = await page.evaluate(() => {
+    const box = document.querySelector('#answer-box');
+    return !!(box && !box.classList.contains('hidden') && box.getClientRects().length);
+  });
+  check('有余数算式题保留问号框', remBox);
   await page.screenshot({ path: `${OUT}/quiz-2xia-remainder.png` });
   await page.click('#btn-quit');
 
@@ -153,6 +177,11 @@ try {
   await page.waitForSelector('#screen-quiz:not(.hidden)');
   const q3 = await page.evaluate(async () => (await import('./js/quiz.js')).getCurrentQuestion());
   check('3上挑战档是混合运算', q3 && q3.kind === 'mix' && q3.prompt, JSON.stringify(q3));
+  const mixBox = await page.evaluate(() => {
+    const box = document.querySelector('#answer-box');
+    return !!(box && !box.classList.contains('hidden') && box.getClientRects().length);
+  });
+  check('混合运算算式题保留问号框', mixBox);
   await page.screenshot({ path: `${OUT}/quiz-3shang-mix.png` });
   await answerRound(10);
   await page.waitForSelector('#screen-result:not(.hidden)');

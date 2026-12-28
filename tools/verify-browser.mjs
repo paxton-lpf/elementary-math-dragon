@@ -1,10 +1,11 @@
 // 用无头 Chrome 走一遍：选年级、今日冒险、探路、家长报告、薄弱知识点卷、自由练习、离线知识包。
 // 用法：先在仓库根目录 python3 -m http.server 8765，再 node tools/verify-browser.mjs
-import { existsSync } from 'fs';
+import { existsSync, mkdirSync } from 'fs';
 import puppeteer from 'puppeteer-core';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8765';
 const OUT = process.env.SHOT_DIR || '/opt/cursor/artifacts';
+mkdirSync(OUT, { recursive: true });
 const CANDIDATES = [
   '/usr/bin/google-chrome',
   '/usr/bin/google-chrome-stable',
@@ -53,6 +54,22 @@ await page.evaluate(() => {
   btn.click();
 });
 await page.waitForSelector('#screen-quiz:not(.hidden) .option');
+const quizChrome = await page.evaluate(async () => {
+  const quiz = await import('./js/quiz.js');
+  const adapter = await import('./js/adapter.js');
+  const q = quiz.getCurrentQuestion();
+  const box = document.querySelector('#answer-box');
+  return {
+    expectBox: adapter.showsAnswerBox(q),
+    boxVisible: !!(box && !box.classList.contains('hidden') && box.getClientRects().length),
+    mark: document.querySelector('#answer-content')?.textContent,
+    hint: document.querySelector('#question-bubble')?.textContent || '',
+    prompt: q?.prompt || '',
+    ghosts: document.querySelectorAll('.drag-ghost').length,
+  };
+});
+check('topic quiz box matches question type', quizChrome.boxVisible === quizChrome.expectBox, JSON.stringify(quizChrome));
+check('quiz hint asks to tap, not drag', /点/.test(quizChrome.hint) && !/拖/.test(quizChrome.hint), quizChrome.hint);
 
 async function clickWrongOption() {
   await page.evaluate(async () => {
@@ -63,17 +80,35 @@ async function clickWrongOption() {
     if (!opt) throw new Error('没有错误选项');
     opt.id = 'wrong-pick';
   });
+  const picked = await page.$eval('#wrong-pick', el => el.dataset.label || el.textContent.trim());
   await page.click('#wrong-pick');
   await page.waitForSelector('#explain-panel:not(.hidden)', { timeout: 5000 });
+  const filled = await page.evaluate(() => {
+    const box = document.querySelector('#answer-box');
+    const visible = !!(box && !box.classList.contains('hidden') && box.getClientRects().length);
+    return {
+      visible,
+      text: document.querySelector('#answer-content')?.textContent,
+      wrong: visible
+        ? box.classList.contains('wrong')
+        : !!document.querySelector('#wrong-pick')?.classList.contains('is-wrong-reveal'),
+      locked: [...document.querySelectorAll('#options .option')].every(el => el.disabled),
+    };
+  });
+  return { picked, filled };
 }
 
-await clickWrongOption();
-check('first deliberate wrong', true);
+const firstWrong = await clickWrongOption();
+check('first deliberate wrong', firstWrong.filled.wrong && (!firstWrong.filled.visible || firstWrong.filled.text === firstWrong.picked), JSON.stringify(firstWrong));
+check('wrong answer locks options', firstWrong.filled.locked);
+await page.click('#wrong-pick').catch(() => {});
+const scoreAfterWrong = await page.$eval('#score-num', el => el.textContent);
+check('repeat click during feedback does not score', scoreAfterWrong === '0', scoreAfterWrong);
 await page.click('#btn-skip');
 await page.waitForFunction(() => document.querySelector('#explain-panel').classList.contains('hidden')
   && document.querySelector('#answer-content').textContent === '?', { timeout: 5000 });
-await clickWrongOption();
-check('second deliberate wrong', true);
+const secondWrong = await clickWrongOption();
+check('second deliberate wrong', secondWrong.filled.wrong && (!secondWrong.filled.visible || secondWrong.filled.text === secondWrong.picked), JSON.stringify(secondWrong));
 await page.waitForSelector('#btn-probe-now:not(.hidden)', { timeout: 5000 });
 await page.click('#btn-probe-now');
 await page.waitForSelector('#screen-result:not(.hidden)', { timeout: 8000 });
@@ -128,7 +163,21 @@ for (let n = 0; n < 10; n++) {
     if (!opt) throw new Error('没有正确选项 ' + q.answer);
     opt.id = 'right-pick';
   });
+  const picked = await page.$eval('#right-pick', el => el.dataset.label || el.textContent.trim());
   await page.click('#right-pick');
+  await page.click('#right-pick').catch(() => {});
+  const afterClick = await page.evaluate((label) => {
+    const box = document.querySelector('#answer-box');
+    const visible = !!(box && !box.classList.contains('hidden') && box.getClientRects().length);
+    return {
+      visible,
+      filled: document.querySelector('#answer-content')?.textContent,
+      revealed: !!document.querySelector('#options .option.is-correct-reveal'),
+      label,
+    };
+  }, picked);
+  if (afterClick.visible && afterClick.filled !== picked) throw new Error('点击后问号框未显示所选答案: ' + afterClick.filled + ' vs ' + picked);
+  if (!afterClick.visible && !afterClick.revealed) throw new Error('语句题点击后没有正确反馈');
   await page.waitForFunction((prev) => {
     const result = !document.querySelector('#screen-result').classList.contains('hidden');
     const progress = document.querySelector('#progress-text').textContent;
@@ -159,17 +208,87 @@ await page.evaluate(() => document.querySelector('[data-module="add"]').click())
 await page.click('#level-grid .level-card');
 await page.click('#btn-start');
 await page.waitForSelector('#screen-quiz:not(.hidden) #num-a');
+await page.waitForSelector('#screen-quiz:not(.hidden) #question-bubble');
+await page.waitForFunction(() => {
+  const canvas = document.getElementById('fx-canvas');
+  return !canvas || canvas.style.display === 'none';
+}, { timeout: 8000 });
 const oral = await page.evaluate(() => ({
   a: document.querySelector('#num-a').textContent,
   op: document.querySelector('#num-op').textContent,
   stemHidden: document.querySelector('#quiz-stem').classList.contains('hidden'),
 }));
 check('free practice still shows a + b', oral.stemHidden && oral.op === '+' && Number(oral.a) >= 1, JSON.stringify(oral));
+const oralBox = await page.evaluate(() => {
+  const box = document.querySelector('#answer-box');
+  return {
+    boxVisible: !!(box && !box.classList.contains('hidden') && box.getClientRects().length),
+    mark: document.querySelector('#answer-content')?.textContent,
+    hint: document.querySelector('#question-bubble')?.textContent || '',
+  };
+});
+check('free practice keeps the answer box', oralBox.boxVisible && oralBox.mark === '?', JSON.stringify(oralBox));
+await page.screenshot({ path: `${OUT}/quiz-free-practice.png` });
+await page.evaluate(async () => {
+  const quiz = await import('./js/quiz.js');
+  const q = quiz.getCurrentQuestion();
+  document.querySelectorAll('#options .option').forEach(el => { if (el.id === 'right-pick') el.removeAttribute('id'); });
+  const opt = [...document.querySelectorAll('#options .option')].find(el => String(el.dataset.value) === String(q.answer));
+  if (!opt) throw new Error('没有正确选项 ' + q.answer);
+  opt.id = 'right-pick';
+});
+const oralPick = await page.$eval('#right-pick', el => el.dataset.label || el.textContent.trim());
+await page.click('#right-pick');
+const oralFilled = await page.evaluate(() => ({
+  text: document.querySelector('#answer-content')?.textContent,
+  correct: document.querySelector('#answer-box')?.classList.contains('correct'),
+}));
+check('free practice click fills the answer box', oralFilled.correct && oralFilled.text === oralPick, JSON.stringify(oralFilled));
+await page.screenshot({ path: `${OUT}/quiz-free-practice-filled.png` });
 await page.click('#btn-quit');
 await page.evaluate(() => document.querySelector('[data-module="add"]').click());
 const setup2 = await page.$eval('#screen-setup', el => el.innerText);
 check('grade 2 setup uses 100以内 baseline', setup2.includes('100') && !/10\s*以内/.test(setup2) && setup2.includes('简单'), setup2.slice(0, 160));
 await page.click('#btn-back-home');
+await page.click('#btn-challenge');
+await page.waitForSelector('#screen-setup:not(.hidden) #level-grid .level-card');
+await page.click('#level-grid .level-card');
+await page.click('#btn-start');
+await page.waitForSelector('#screen-quiz:not(.hidden) .option');
+await page.waitForFunction(() => {
+  const canvas = document.getElementById('fx-canvas');
+  return !canvas || canvas.style.display === 'none';
+}, { timeout: 8000 });
+const challengeChrome = await page.evaluate(() => {
+  const box = document.querySelector('#answer-box');
+  return {
+    boxVisible: !!(box && !box.classList.contains('hidden') && box.getClientRects().length),
+    mark: document.querySelector('#answer-content')?.textContent,
+    hint: document.querySelector('#question-bubble')?.textContent || '',
+    ghosts: document.querySelectorAll('.drag-ghost').length,
+  };
+});
+check('challenge keeps the answer box', challengeChrome.boxVisible && challengeChrome.mark === '?', JSON.stringify(challengeChrome));
+check('challenge has no drag ghost', challengeChrome.ghosts === 0);
+await page.screenshot({ path: `${OUT}/quiz-challenge.png` });
+await page.evaluate(async () => {
+  const quiz = await import('./js/quiz.js');
+  const q = quiz.getCurrentQuestion();
+  document.querySelectorAll('#options .option').forEach(el => { if (el.id === 'right-pick') el.removeAttribute('id'); });
+  const opt = [...document.querySelectorAll('#options .option')].find(el => String(el.dataset.value) === String(q.answer));
+  if (!opt) throw new Error('没有正确选项 ' + q.answer);
+  opt.id = 'right-pick';
+});
+const challengePick = await page.$eval('#right-pick', el => el.dataset.label || el.textContent.trim());
+await page.click('#right-pick');
+const challengeFilled = await page.evaluate(() => ({
+  text: document.querySelector('#answer-content')?.textContent,
+  correct: document.querySelector('#answer-box')?.classList.contains('correct'),
+  score: document.querySelector('#score-num')?.textContent,
+}));
+check('challenge click fills the answer box', challengeFilled.correct && challengeFilled.text === challengePick && challengeFilled.score === '1', JSON.stringify(challengeFilled));
+await page.screenshot({ path: `${OUT}/quiz-challenge-filled.png` });
+await page.click('#btn-quit');
 
 for (const mod of ['py', 'en', 'eq', 'puzzle']) {
   await page.evaluate((m) => document.querySelector(`[data-module="${m}"]`).click(), mod);
@@ -214,11 +333,81 @@ try {
 check('offline second open', reloaded && (await page.title()).includes('小火龙'), await page.title().catch(() => ''));
 
 await page.setOfflineMode(false);
+await page.setViewport({ width: 1280, height: 900 });
+await page.goto(BASE + '/', { waitUntil: 'networkidle2', timeout: 30000 });
+await page.click('#btn-today');
+await page.waitForSelector('#screen-today:not(.hidden)');
+await page.waitForFunction(() => document.querySelector('#today-chapters')?.textContent.includes('分类与整理'), { timeout: 10000 });
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll('[data-topic]')].find(b => b.textContent.includes('分类与整理'));
+  if (!btn) throw new Error('没有分类与整理');
+  btn.click();
+});
+await page.waitForSelector('#screen-quiz:not(.hidden) .option');
+const sortDesktop = await page.evaluate(() => {
+  const box = document.querySelector('#answer-box');
+  const prompt = document.querySelector('#quiz-prompt');
+  return {
+    boxVisible: !!(box && !box.classList.contains('hidden') && box.getClientRects().length),
+    prompt: prompt?.textContent || '',
+    promptSize: prompt ? parseFloat(getComputedStyle(prompt).fontSize) : 0,
+    hint: document.querySelector('#question-bubble')?.textContent || '',
+  };
+});
+check('分类与整理 desktop hides the answer box', !sortDesktop.boxVisible && sortDesktop.prompt.length > 0, JSON.stringify(sortDesktop));
+check('分类与整理 hint is tap-to-answer', /点/.test(sortDesktop.hint) && !/拖/.test(sortDesktop.hint) && !/问号框/.test(sortDesktop.hint), sortDesktop.hint);
+check('分类与整理 prompt font is enlarged', sortDesktop.promptSize >= 26, String(sortDesktop.promptSize));
+await page.screenshot({ path: `${OUT}/quiz-sort-desktop.png` });
+await page.evaluate(async () => {
+  const quiz = await import('./js/quiz.js');
+  const q = quiz.getCurrentQuestion();
+  document.querySelectorAll('#options .option').forEach(el => { if (el.id === 'right-pick') el.removeAttribute('id'); });
+  const opt = [...document.querySelectorAll('#options .option')].find(el => String(el.dataset.value) === String(q.answer));
+  if (!opt) throw new Error('没有正确选项 ' + q.answer);
+  opt.id = 'right-pick';
+});
+const sortPick = await page.$eval('#right-pick', el => el.dataset.label || el.textContent.trim());
+await page.click('#right-pick');
+const sortFilled = await page.evaluate(() => ({
+  boxVisible: !document.querySelector('#answer-box')?.classList.contains('hidden') && !!document.querySelector('#answer-box')?.getClientRects().length,
+  revealed: document.querySelector('#right-pick')?.classList.contains('is-correct-reveal'),
+  score: document.querySelector('#score-num')?.textContent,
+}));
+check('分类与整理 click marks the chosen option', !sortFilled.boxVisible && sortFilled.revealed && sortFilled.score === '1', JSON.stringify(sortFilled));
+await page.screenshot({ path: `${OUT}/quiz-sort-desktop-filled.png` });
+
 await page.setViewport({ width: 390, height: 844 });
 await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
 await page.click('#btn-today');
 await page.waitForSelector('#screen-today:not(.hidden)');
+await page.waitForFunction(() => document.querySelector('#today-chapters')?.textContent.includes('分类与整理'), { timeout: 10000 });
 await page.screenshot({ path: `${OUT}/today-mobile.png` });
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll('[data-topic]')].find(b => b.textContent.includes('分类与整理'));
+  if (!btn) throw new Error('没有分类与整理');
+  btn.click();
+});
+await page.waitForSelector('#screen-quiz:not(.hidden) .option');
+const sortMobile = await page.evaluate(() => {
+  const box = document.querySelector('#answer-box');
+  const prompt = document.querySelector('#quiz-prompt');
+  return {
+    boxVisible: !!(box && !box.classList.contains('hidden') && box.getClientRects().length),
+    prompt: prompt?.textContent || '',
+    promptSize: prompt ? parseFloat(getComputedStyle(prompt).fontSize) : 0,
+    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+  };
+});
+check('分类与整理 mobile hides the answer box', !sortMobile.boxVisible && sortMobile.prompt.length > 0, JSON.stringify(sortMobile));
+check('分类与整理 mobile prompt stays readable', sortMobile.promptSize >= 24 && !sortMobile.overflow, JSON.stringify(sortMobile));
+await page.screenshot({ path: `${OUT}/quiz-sort-mobile.png` });
+await page.click('#btn-quit');
+await page.evaluate(() => document.querySelector('[data-module="add"]').click());
+await page.waitForSelector('#screen-setup:not(.hidden) #level-grid .level-card');
+await page.click('#level-grid .level-card');
+await page.click('#btn-start');
+await page.waitForSelector('#screen-quiz:not(.hidden) #num-a');
+await page.screenshot({ path: `${OUT}/quiz-free-practice-mobile.png` });
 
 } catch (e) {
   notes.push('THREW ' + e.message);

@@ -1,4 +1,4 @@
-// 答题流程：拖拽作答、音效语音反馈、错题解析、计时挑战、结算与进化
+// 答题流程：点击作答、音效语音反馈、错题解析、计时挑战、结算与进化
 // 自由练习仍走 a ? b。知识点关卡可以带题干、图形和文字解析。
 
 import { generateQuestions, questionsFromWrongs } from './questions.js';
@@ -8,7 +8,7 @@ import { sfx, speak } from './audio.js';
 import { nextPraise } from './praise.js';
 import { setMood, playFX, playEvolution, getStage, resetPatience, grantUlt, STAGES } from './dragon.js';
 import { recordQuizResult, recordTopicAnswer, getRawSave, saveRaw } from './storage.js';
-import { answersEqual, optionView, safeSvg } from './adapter.js';
+import { answersEqual, optionView, safeSvg, showsAnswerBox } from './adapter.js';
 import { ensureLoaded } from './knowledge.js';
 import { queueProbe } from './mastery.js';
 
@@ -157,10 +157,13 @@ function renderQuestion() {
   }
   $('#answer-content').textContent = '?';
   const box = $('#answer-box');
+  const showBox = showsAnswerBox(q);
   box.className = 'answer-box';
+  box.classList.toggle('hidden', !showBox);
+  if (stage) stage.dataset.answerBox = showBox ? '1' : '0';
   $('#question-bubble').textContent = state.mode === 'challenge'
     ? '速度越快越厉害，冲呀！'
-    : '把正确答案拖到盒子里吧！';
+    : (showBox ? '点一点正确答案，填进问号框里吧！' : '点一点正确答案吧！');
   if (state.mode !== 'challenge') {
     $('#progress-text').textContent = `${state.idx + 1} / ${state.count}`;
     $('#progress-fill').style.width = `${(state.idx / state.count) * 100}%`;
@@ -195,53 +198,11 @@ function renderOptions(q) {
       span.textContent = v.text;
       btn.appendChild(span);
     }
+    btn.addEventListener('click', () => {
+      if (state.locked) return;
+      answer(btn.dataset.value, btn);
+    });
     optionsEl.appendChild(btn);
-    attachDrag(btn);
-  });
-}
-
-// ---------- 拖拽（Pointer Events，兼容触屏）----------
-function attachDrag(option) {
-  option.addEventListener('pointerdown', (e) => {
-    if (state.locked) return;
-    e.preventDefault();
-    option.setPointerCapture(e.pointerId);
-
-    const ghost = document.createElement('div');
-    ghost.className = 'drag-ghost';
-    ghost.textContent = option.dataset.label || option.textContent;
-    document.body.appendChild(ghost);
-    let moved = false;
-    const startX = e.clientX, startY = e.clientY;
-
-    const move = (ev) => {
-      moved = moved || Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8;
-      ghost.style.left = `${ev.clientX}px`;
-      ghost.style.top = `${ev.clientY}px`;
-      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#answer-box');
-      $('#answer-box').classList.toggle('drag-over', !!over);
-    };
-
-    const up = (ev) => {
-      option.removeEventListener('pointermove', move);
-      option.removeEventListener('pointerup', up);
-      option.removeEventListener('pointercancel', up);
-      ghost.remove();
-      option.classList.remove('dragging');
-      $('#answer-box').classList.remove('drag-over');
-      if (moved) {
-        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#answer-box');
-        if (over) answer(option.dataset.value, option);
-      } else {
-        // 视为点击：直接作答
-        answer(option.dataset.value, option);
-      }
-    };
-
-    option.classList.add('dragging');
-    option.addEventListener('pointermove', move);
-    option.addEventListener('pointerup', up);
-    option.addEventListener('pointercancel', up);
   });
 }
 
@@ -264,6 +225,7 @@ async function noteProbe(topicId, opts) {
 async function answer(raw, optionEl) {
   if (state.locked) return;
   state.locked = true;
+  document.querySelectorAll('#options .option').forEach(o => { o.disabled = true; });
   resetPatience(); // 答完一题，火龙的耐心重置
 
   const q = state.questions[state.idx];
@@ -314,7 +276,7 @@ async function answer(raw, optionEl) {
       speak(`答对${state.correct}题！获得${reward}次大招机会！`);
     }
     content.textContent = shown;
-    box.classList.add('correct');
+    if (!box.classList.contains('hidden')) box.classList.add('correct');
     optionEl.classList.add('is-correct-reveal');
     document.querySelectorAll('.option').forEach(o => { if (o !== optionEl) o.classList.add('faded'); });
     sfx.correct();
@@ -339,8 +301,11 @@ async function answer(raw, optionEl) {
       quot: q.quot, rem: q.rem, answerDisplay: q.answerDisplay,
     });
     content.textContent = shown;
-    box.classList.add('wrong');
-    optionEl.style.visibility = 'hidden';
+    if (box.classList.contains('hidden')) optionEl.classList.add('is-wrong-reveal');
+    else {
+      box.classList.add('wrong');
+      optionEl.style.visibility = 'hidden';
+    }
     sfx.wrong();
     setMood('sad');
 
