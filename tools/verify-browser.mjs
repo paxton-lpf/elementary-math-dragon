@@ -228,6 +228,22 @@ const oralBox = await page.evaluate(() => {
   };
 });
 check('free practice keeps the answer box', oralBox.boxVisible && oralBox.mark === '?', JSON.stringify(oralBox));
+const oralGap = await page.evaluate(() => {
+  const opts = [...document.querySelectorAll('#options .option')];
+  const a = opts[0]?.getBoundingClientRect();
+  const b = opts[1]?.getBoundingClientRect();
+  const last = opts[opts.length - 1]?.getBoundingClientRect();
+  const dragon = document.querySelector('#dragon')?.getBoundingClientRect();
+  return {
+    gapX: a && b ? Math.round(b.left - a.right) : 0,
+    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+    lastBottom: last ? Math.round(last.bottom) : 0,
+    dragonTop: dragon ? Math.round(dragon.top) : 0,
+    viewH: window.innerHeight,
+  };
+});
+check('free practice option gap is roomy', oralGap.gapX >= 26 && !oralGap.overflow, JSON.stringify(oralGap));
+check('free practice options stay above the dragon', oralGap.lastBottom < oralGap.dragonTop && oralGap.lastBottom < oralGap.viewH, JSON.stringify(oralGap));
 await page.screenshot({ path: `${OUT}/quiz-free-practice.png` });
 await page.evaluate(async () => {
   const quiz = await import('./js/quiz.js');
@@ -270,6 +286,16 @@ const challengeChrome = await page.evaluate(() => {
 });
 check('challenge keeps the answer box', challengeChrome.boxVisible && challengeChrome.mark === '?', JSON.stringify(challengeChrome));
 check('challenge has no drag ghost', challengeChrome.ghosts === 0);
+const challengeGap = await page.evaluate(() => {
+  const opts = [...document.querySelectorAll('#options .option')];
+  const a = opts[0]?.getBoundingClientRect();
+  const b = opts[1]?.getBoundingClientRect();
+  return {
+    gapX: a && b ? Math.round(b.left - a.right) : 0,
+    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+  };
+});
+check('challenge option gap is roomy', challengeGap.gapX >= 26 && !challengeGap.overflow, JSON.stringify(challengeGap));
 await page.screenshot({ path: `${OUT}/quiz-challenge.png` });
 await page.evaluate(async () => {
   const quiz = await import('./js/quiz.js');
@@ -357,6 +383,18 @@ const sortDesktop = await page.evaluate(() => {
 check('分类与整理 desktop hides the answer box', !sortDesktop.boxVisible && sortDesktop.prompt.length > 0, JSON.stringify(sortDesktop));
 check('分类与整理 hint is tap-to-answer', /点/.test(sortDesktop.hint) && !/拖/.test(sortDesktop.hint) && !/问号框/.test(sortDesktop.hint), sortDesktop.hint);
 check('分类与整理 prompt font is enlarged', sortDesktop.promptSize >= 26, String(sortDesktop.promptSize));
+const sortDesktopGap = await page.evaluate(() => {
+  const opts = [...document.querySelectorAll('#options .option')];
+  const a = opts[0]?.getBoundingClientRect();
+  const b = opts[1]?.getBoundingClientRect();
+  const c = opts[2]?.getBoundingClientRect();
+  return {
+    gapX: a && b ? Math.round(b.left - a.right) : 0,
+    gapY: a && c ? Math.round(c.top - a.bottom) : 0,
+    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+  };
+});
+check('分类与整理 desktop option gap is roomy', sortDesktopGap.gapX >= 24 && sortDesktopGap.gapY >= 24 && !sortDesktopGap.overflow, JSON.stringify(sortDesktopGap));
 await page.screenshot({ path: `${OUT}/quiz-sort-desktop.png` });
 await page.evaluate(async () => {
   const quiz = await import('./js/quiz.js');
@@ -391,15 +429,30 @@ await page.waitForSelector('#screen-quiz:not(.hidden) .option');
 const sortMobile = await page.evaluate(() => {
   const box = document.querySelector('#answer-box');
   const prompt = document.querySelector('#quiz-prompt');
+  const opts = [...document.querySelectorAll('#options .option')];
+  const a = opts[0]?.getBoundingClientRect();
+  const b = opts[1]?.getBoundingClientRect();
+  const last = opts[opts.length - 1]?.getBoundingClientRect();
+  const dragon = document.querySelector('#dragon')?.getBoundingClientRect();
   return {
     boxVisible: !!(box && !box.classList.contains('hidden') && box.getClientRects().length),
     prompt: prompt?.textContent || '',
     promptSize: prompt ? parseFloat(getComputedStyle(prompt).fontSize) : 0,
     overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+    gapX: a && b && Math.abs(a.top - b.top) < 8 ? Math.round(b.left - a.right) : 0,
+    gapY: (() => {
+      if (!a) return 0;
+      const below = opts.map(el => el.getBoundingClientRect()).find(r => r.top >= a.bottom - 1);
+      return below ? Math.round(below.top - a.bottom) : 0;
+    })(),
+    lastBottom: last ? Math.round(last.bottom) : 0,
+    dragonTop: dragon ? Math.round(dragon.top) : 0,
+    viewH: window.innerHeight,
   };
 });
 check('分类与整理 mobile hides the answer box', !sortMobile.boxVisible && sortMobile.prompt.length > 0, JSON.stringify(sortMobile));
 check('分类与整理 mobile prompt stays readable', sortMobile.promptSize >= 24 && !sortMobile.overflow, JSON.stringify(sortMobile));
+check('分类与整理 mobile option gap is roomy', (sortMobile.gapX === 0 || sortMobile.gapX >= 24) && (sortMobile.gapY === 0 || sortMobile.gapY >= 24) && (sortMobile.gapX >= 24 || sortMobile.gapY >= 24) && sortMobile.lastBottom < sortMobile.viewH, JSON.stringify(sortMobile));
 await page.screenshot({ path: `${OUT}/quiz-sort-mobile.png` });
 await page.click('#btn-quit');
 await page.evaluate(() => document.querySelector('[data-module="add"]').click());
@@ -407,6 +460,24 @@ await page.waitForSelector('#screen-setup:not(.hidden) #level-grid .level-card')
 await page.click('#level-grid .level-card');
 await page.click('#btn-start');
 await page.waitForSelector('#screen-quiz:not(.hidden) #num-a');
+const oralMobile = await page.evaluate(() => {
+  const opts = [...document.querySelectorAll('#options .option')];
+  const a = opts[0]?.getBoundingClientRect();
+  const b = opts[1]?.getBoundingClientRect();
+  const c = opts[2]?.getBoundingClientRect();
+  const last = opts[opts.length - 1]?.getBoundingClientRect();
+  const dragon = document.querySelector('#dragon')?.getBoundingClientRect();
+  return {
+    gapX: a && b ? Math.round(b.left - a.right) : 0,
+    gapY: a && c ? Math.round(c.top - a.bottom) : 0,
+    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+    lastBottom: last ? Math.round(last.bottom) : 0,
+    dragonTop: dragon ? Math.round(dragon.top) : 0,
+    viewH: window.innerHeight,
+  };
+});
+check('free practice mobile option gap is roomy', oralMobile.gapX >= 26 && oralMobile.gapY >= 26 && !oralMobile.overflow, JSON.stringify(oralMobile));
+check('free practice mobile options stay visible', oralMobile.lastBottom < oralMobile.viewH && oralMobile.lastBottom < oralMobile.dragonTop + 40, JSON.stringify(oralMobile));
 await page.screenshot({ path: `${OUT}/quiz-free-practice-mobile.png` });
 
 } catch (e) {

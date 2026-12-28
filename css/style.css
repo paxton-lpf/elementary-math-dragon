@@ -224,7 +224,7 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
 .answer-box.correct { border-style: solid; border-color: var(--c-green); background: #c8e6c9; color: #1b5e20; animation: bounce 0.5s ease; }
 .answer-box.wrong { border-style: solid; border-color: var(--c-red); background: #ffcdd2; color: #b71c1c; animation: shake 0.45s ease; }
 
-.options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; max-width: 480px; margin: 0 auto; }
+.options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; max-width: 560px; margin: 0 auto 12px; }
 @media (min-width: 560px) { .options { grid-template-columns: repeat(4, 1fr); } }
 
 .option {
@@ -998,7 +998,7 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 .quiz-figure svg { width: 100%; height: auto; }
 .equation.prompt-mode { flex-direction: column; font-size: clamp(28px, 6vw, 36px); margin-top: 8px; }
 .equation.prompt-mode:has(.answer-box.hidden) { margin-bottom: 22px; }
-.options.options-texty { grid-template-columns: repeat(2, minmax(148px, 1fr)); max-width: 680px; gap: 16px; }
+.options.options-texty { grid-template-columns: repeat(2, minmax(148px, 1fr)); max-width: 680px; gap: 26px; }
 .option.compact { font-size: clamp(18px, 3.6vw, 22px); padding: 16px 14px; white-space: normal; line-height: 1.35; word-break: normal; }
 .option .option-text { display: inline-block; max-width: 100%; }
 @media (max-width: 420px) {
