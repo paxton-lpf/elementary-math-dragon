@@ -30,6 +30,11 @@ const GRADE_CN = { 1: '一', 2: '二', 3: '三' };
 const BLANK_HTML = '<span class="ws-blank ws-blank-inline" aria-hidden="true"></span>';
 const GEN_GUARD_PER_QUESTION = 40;
 const MIN_GEN_GUARD = 80;
+const DENSE_QUESTION_COUNT = 30;
+const GRID_COLS_DEFAULT = 2;
+const GRID_COLS_DENSE = 3;
+const WIDE_CJK_MIN = 6;
+const WIDE_TEXT_MIN = 28;
 
 export function mixScopeLabel(grade, semester) {
   const gradeName = GRADE_CN[grade] || String(grade);
@@ -83,6 +88,27 @@ export function questionPrintKey(q) {
 
 function fillBlanks(text) {
   return escapeText(text).replaceAll('□', BLANK_HTML);
+}
+
+/** 文字应用题、概念题和带图题跨整行；短算式仍走多列。 */
+export function isWideWorksheetItem(q) {
+  if (!q) return false;
+  if (q.figure) return true;
+  const prompt = String(q.prompt || '').trim();
+  if (!prompt) return false;
+  if (q.op === 'eq') return false;
+  const stripped = prompt.replace(/先写商[，,]?\s*再写余数[。.]?$/, '').trim();
+  const cjk = (stripped.match(/[\u4e00-\u9fff]/g) || []).length;
+  const hasEq = /[=＝]/.test(stripped);
+  const hasOp = /[+＋\-−×÷]/.test(stripped);
+  if (hasEq && hasOp && cjk <= 8 && !/[。]/.test(stripped)) return false;
+  if (cjk >= WIDE_CJK_MIN || prompt.length >= WIDE_TEXT_MIN) return true;
+  return /[。]/.test(prompt);
+}
+
+/** 30 / 50 题用 3 列排满页宽，10 / 20 题保持 2 列。 */
+export function worksheetGridColumns(count) {
+  return Number(count) >= DENSE_QUESTION_COUNT ? GRID_COLS_DENSE : GRID_COLS_DEFAULT;
 }
 
 /** 打印题面：未知数位置放填空线，只有求结果的算式才在等号后留空。 */
@@ -243,15 +269,15 @@ function paintSheet({ title, chapterLine, notice, questions }) {
     : '';
   const chapter = chapterLine ? `<p class="ws-chapter">${escapeText(chapterLine)}</p>` : '';
   const note = notice ? `<p class="ws-note">${escapeText(notice)}</p>` : '';
-  const wrapped = questions.some(q => q.prompt);
+  const cols = worksheetGridColumns(cfg.count);
   const body = questions.map((q, i) => {
     const stem = formatWorksheetStem(q);
+    const wide = isWideWorksheetItem(q);
     return `
-    <div class="ws-q">
+    <div class="ws-q${wide ? ' span' : ''}">
       <span class="ws-no">${i + 1}.</span>
-      <span class="ws-expr${q.prompt ? ' wrap' : ''}">${stem.html}</span>
+      <span class="ws-expr${wide ? ' wrap' : ''}">${stem.html}${stem.trailingBlank ? '<span class="ws-blank"></span>' : ''}</span>
       ${q.figure ? `<span class="ws-figure">${safeSvg(q.figure)}</span>` : ''}
-      ${stem.trailingBlank ? '<span class="ws-blank"></span>' : ''}
     </div>`;
   }).join('');
   const answers = cfg.answers
@@ -263,7 +289,7 @@ function paintSheet({ title, chapterLine, notice, questions }) {
       ${chapter}
       ${note}
       ${head}
-      <div class="ws-grid${wrapped ? ' wrap' : ''}">${body}</div>
+      <div class="ws-grid cols-${cols}">${body}</div>
       ${answers}
       <p class="ws-foot">🐉 小火龙数学成长站 · 题目来自公开数据集时为 AI 生成、未经教师审核，不能代替教材</p>
     </div>`;

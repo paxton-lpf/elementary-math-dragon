@@ -1,5 +1,5 @@
 // 小火龙数学进化论 - 离线缓存 Service Worker
-const CACHE = 'mathdragon-v40';
+const CACHE = 'mathdragon-v41';
 const ASSETS = [
   './',
   './index.html',
