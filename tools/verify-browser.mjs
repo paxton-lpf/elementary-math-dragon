@@ -36,6 +36,14 @@ const check = (name, ok, extra = '') => notes.push(`${ok ? 'PASS' : 'FAIL'} ${na
 try {
 await page.setViewport({ width: 1280, height: 900 });
 await page.goto(BASE + '/', { waitUntil: 'networkidle2', timeout: 30000 });
+await page.evaluate(async () => {
+  if (!navigator.serviceWorker) return;
+  const regs = await navigator.serviceWorker.getRegistrations();
+  await Promise.all(regs.map(r => r.unregister()));
+  const keys = await caches.keys();
+  await Promise.all(keys.map(k => caches.delete(k)));
+});
+await page.goto(BASE + '/', { waitUntil: 'networkidle2', timeout: 30000 });
 await page.waitForSelector('#screen-profile:not(.hidden)');
 await page.screenshot({ path: `${OUT}/grade-selection.png` });
 
@@ -202,6 +210,102 @@ await page.waitForFunction(() => {
 const sheet = await page.$eval('#print-sheet', el => el.innerText);
 check('weak sheet names the chapter', sheet.includes('章节：') && sheet.includes('二年级上册'));
 check('weak sheet has a stem and the disclaimer', /\d/.test(sheet) && sheet.includes('AI 生成'));
+
+async function clickPrintTab(sel, text) {
+  await page.evaluate((sel, text) => {
+    const btn = [...document.querySelectorAll(sel + ' .py-pool-tab')].find(b => b.textContent.includes(text));
+    if (!btn) throw new Error('没有打印选项 ' + text);
+    btn.click();
+  }, sel, text);
+}
+
+async function inspectPrintLayout() {
+  return page.evaluate(() => {
+    const grid = document.querySelector('.ws-grid');
+    const items = [...document.querySelectorAll('.ws-q')];
+    const compact = items.filter(el => !el.classList.contains('span'));
+    const cols = (getComputedStyle(grid).gridTemplateColumns || '').split(' ').filter(Boolean);
+    const tops = compact.slice(0, Math.min(compact.length, cols.length)).map(el => Math.round(el.getBoundingClientRect().top));
+    const blanks = [...document.querySelectorAll('.ws-blank')].map(el => {
+      const style = getComputedStyle(el);
+      return {
+        width: el.getBoundingClientRect().width,
+        em: el.getBoundingClientRect().width / parseFloat(style.fontSize || getComputedStyle(el.parentElement).fontSize),
+        grow: style.flexGrow,
+      };
+    });
+    const widths = blanks.map(b => b.width);
+    const sheet = document.querySelector('#print-sheet')?.getBoundingClientRect();
+    const paper = document.querySelector('.ws-paper')?.getBoundingClientRect();
+    const first = items[0]?.getBoundingClientRect();
+    const secondRow = items[cols.length]?.getBoundingClientRect();
+    const overflow = items.some(el => {
+      const r = el.getBoundingClientRect();
+      return sheet && (r.right > sheet.right + 2 || r.left < sheet.left - 2);
+    });
+    return {
+      count: items.length,
+      colCount: cols.length,
+      cols: cols.join(' '),
+      firstRowAligned: tops.length >= 2 && tops.every(t => Math.abs(t - tops[0]) <= 4),
+      blankCount: blanks.length,
+      blankMin: widths.length ? Math.min(...widths) : 0,
+      blankMax: widths.length ? Math.max(...widths) : 0,
+      blankGrow: blanks.every(b => b.grow === '0'),
+      overflow,
+      wrap: grid?.classList.contains('wrap') || false,
+      leftInset: first && paper ? Math.round(first.left - paper.left) : 0,
+      rightInset: items.length && paper ? Math.round(paper.right - items[Math.min(items.length, cols.length) - 1].right) : 0,
+      rowGap: first && secondRow ? Math.round(secondRow.top - first.bottom) : 0,
+      paperPadX: paper ? Math.round(parseFloat(getComputedStyle(document.querySelector('.ws-paper')).paddingLeft)) : 0,
+    };
+  });
+}
+
+await clickPrintTab('#ws-modes', '自由口算');
+await page.waitForFunction(() => (document.querySelector('#print-sheet')?.innerText || '').includes('加法'), { timeout: 5000 });
+await page.waitForFunction(() => {
+  const canvas = document.getElementById('fx-canvas');
+  return !canvas || canvas.style.display === 'none';
+}, { timeout: 8000 });
+async function shotPaper(name) {
+  await page.$eval('#print-sheet', el => el.scrollIntoView({ block: 'start' }));
+  const paper = await page.$('.ws-paper');
+  if (paper) await paper.screenshot({ path: `${OUT}/${name}` });
+  else await page.screenshot({ path: `${OUT}/${name}` });
+}
+for (const n of [10, 20, 30, 50]) {
+  await clickPrintTab('#ws-counts', String(n));
+  await page.waitForFunction((need) => document.querySelectorAll('.ws-q').length === need, { timeout: 5000 }, n);
+  const layout = await inspectPrintLayout();
+  const expectCols = n >= 30 ? 3 : 2;
+  check(`oral ${n} uses ${expectCols} columns`, layout.colCount === expectCols && layout.firstRowAligned && !layout.wrap, JSON.stringify(layout));
+  check(`oral ${n} blanks stay short`, layout.blankCount > 0 && layout.blankGrow && layout.blankMax - layout.blankMin <= 2 && layout.blankMax <= 64, JSON.stringify(layout));
+  if (n === 30 || n === 50) await shotPaper(`print-${n}-preview.png`);
+}
+
+await clickPrintTab('#ws-levels', '挑战');
+await clickPrintTab('#ws-counts', '30');
+await page.waitForFunction(() => document.querySelectorAll('.ws-q').length === 30, { timeout: 5000 });
+const hard30 = await inspectPrintLayout();
+check('prompt arithmetic 30 stays multi-column', hard30.colCount === 3 && hard30.firstRowAligned && !hard30.wrap, JSON.stringify(hard30));
+await shotPaper('print-30-hard-preview.png');
+
+await page.emulateMediaType('print');
+await page.setViewport({ width: 794, height: 1123 });
+const print30 = await inspectPrintLayout();
+check('print media 30 stays multi-column', print30.colCount >= 3 && print30.firstRowAligned && !print30.overflow, JSON.stringify(print30));
+check('print media 30 blanks stay short', print30.blankGrow && print30.blankMax - print30.blankMin <= 2 && print30.blankMax <= 56, JSON.stringify(print30));
+check('print media 30 has page inset and roomier rows', print30.paperPadX >= 40 && print30.leftInset >= 36 && print30.rowGap >= 14, JSON.stringify(print30));
+await page.screenshot({ path: `${OUT}/print-30-printmedia.png`, fullPage: true });
+await clickPrintTab('#ws-counts', '50');
+await page.waitForFunction(() => document.querySelectorAll('.ws-q').length === 50, { timeout: 5000 });
+const print50 = await inspectPrintLayout();
+check('print media 50 stays multi-column', print50.colCount >= 3 && print50.firstRowAligned && !print50.overflow, JSON.stringify(print50));
+check('print media 50 has page inset and roomier rows', print50.paperPadX >= 40 && print50.leftInset >= 36 && print50.rowGap >= 14, JSON.stringify(print50));
+await page.screenshot({ path: `${OUT}/print-50-printmedia.png`, fullPage: true });
+await page.emulateMediaType('screen');
+await page.setViewport({ width: 1280, height: 900 });
 
 await page.click('#btn-back-print');
 await page.evaluate(() => document.querySelector('[data-module="add"]').click());

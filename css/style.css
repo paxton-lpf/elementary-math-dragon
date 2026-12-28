@@ -883,20 +883,32 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 }
 
 /* ---------- 打印练习卷 ---------- */
+:root {
+  --ws-blank-width: 2.6em;
+  --ws-print-page-margin: 14mm 16mm;
+  --ws-print-paper-pad: 8mm 12mm;
+  --ws-print-row-gap: 16px;
+  --ws-print-col-gap: 16px;
+}
 .ws-form { max-width: 720px; margin: 0 auto 20px; }
 .ws-form .setup-block { margin-bottom: 12px; }
 #print-sheet { max-width: 720px; margin: 0 auto; }
 .ws-paper { background: #fff; border-radius: 16px; padding: 24px 28px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); color: #333; }
 .ws-title { font-size: 22px; text-align: center; margin: 0 0 12px; }
 .ws-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 14px; margin-bottom: 14px; }
-.ws-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 24px; }
-.ws-q { display: flex; align-items: baseline; gap: 6px; font-size: 20px; }
+.ws-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+.ws-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ws-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
+.ws-q { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 6px; font-size: 20px; min-width: 0; }
+.ws-q.span { grid-column: 1 / -1; align-items: flex-start; flex-wrap: wrap; }
+.ws-q.span .ws-blank { margin-left: 8px; }
 .ws-no { color: #888; font-size: 14px; min-width: 26px; }
 .ws-expr { white-space: nowrap; }
-.ws-blank { flex: 1; min-width: 60px; border-bottom: 2px solid #999; height: 20px; }
+.ws-blank,
 .ws-blank-inline {
-  display: inline-block; flex: none; min-width: 2.6em; width: 2.6em; height: 1em;
-  margin: 0 3px; vertical-align: baseline; border-bottom: 2px solid #333;
+  display: inline-block; flex: none; flex-grow: 0;
+  width: var(--ws-blank-width); min-width: var(--ws-blank-width); max-width: var(--ws-blank-width);
+  height: 1em; margin: 0 3px; vertical-align: baseline; border-bottom: 2px solid #333;
 }
 .ws-note { text-align: center; font-weight: 800; color: #ef6c00; margin: 0 0 10px; }
 #screen-print .py-pool-tab.active {
@@ -907,13 +919,21 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 .ws-foot { text-align: center; font-size: 12px; color: #aaa; margin-top: 16px; }
 
 @media print {
+  @page { size: A4 portrait; margin: var(--ws-print-page-margin); }
+  body { background: #fff; }
+  body::before, body::after { display: none; }
   body * { visibility: hidden; }
   #print-sheet, #print-sheet * { visibility: visible; }
   #print-sheet { position: absolute; left: 0; top: 0; width: 100%; max-width: none; }
-  .ws-paper { box-shadow: none; padding: 0; }
+  .ws-paper { box-shadow: none; padding: var(--ws-print-paper-pad); border-radius: 0; }
   .no-print { display: none !important; }
   .ws-answers { page-break-before: always; }
-  .ws-q { font-size: 18px; }
+  .ws-grid, .ws-grid.cols-2, .ws-grid.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ws-print-row-gap) var(--ws-print-col-gap);
+  }
+  .ws-q, .ws-grid.cols-3 .ws-q { font-size: 16px; break-inside: avoid; page-break-inside: avoid; }
+  .ws-q:not(.span) .ws-expr { white-space: nowrap; }
 }
 
 /* 新增模块卡片配色 */
@@ -1013,10 +1033,15 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 .footer-note { max-width: 720px; line-height: 1.5; }
 .footer-links { flex-wrap: wrap; justify-content: center; }
 .ws-chapter { text-align: center; font-weight: 800; margin: 0 0 10px; }
-.ws-expr.wrap { white-space: normal; font-size: 16px; }
-.ws-grid.wrap { grid-template-columns: 1fr; }
+.ws-expr.wrap { white-space: normal; }
+.ws-q.span .ws-expr { font-size: 16px; }
+.ws-q.span .ws-figure { flex-basis: 100%; margin: 4px 0 0 32px; }
 .ws-figure svg { width: 120px; height: auto; }
+@media screen {
+  .ws-grid.cols-3 .ws-q { font-size: 17px; }
+}
 @media (max-width: 640px) {
   .today-banner { flex-direction: column; align-items: stretch; text-align: center; }
   .chapter-list { padding-bottom: 120px; }
+  .ws-grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -22,7 +22,8 @@ globalThis.document = {
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const {
-  assemblePrintQuestions, formatWorksheetStem, mixScopeLabel, questionPrintKey, shortfallNotice,
+  assemblePrintQuestions, formatWorksheetStem, isWideWorksheetItem, mixScopeLabel,
+  questionPrintKey, shortfallNotice, worksheetGridColumns,
 } = await import('../js/worksheet.js');
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,6 +99,22 @@ check('可生成变式的知识点能补足且 0 重复', oralSheet.questions.le
 
 const keys = chapterSheet.questions.map(q => q.prompt || questionPrintKey(q));
 check('分类卷题面互不相同', new Set(keys).size === keys.length);
+
+check('10/20 题两列', worksheetGridColumns(10) === 2 && worksheetGridColumns(20) === 2);
+check('30/50 题三列', worksheetGridColumns(30) === 3 && worksheetGridColumns(50) === 3);
+check('口算题不跨列', !isWideWorksheetItem({ a: 3, b: 5, op: '+' }));
+check('连加算式不跨列', !isWideWorksheetItem({ prompt: '3 + 4 + 5 = ？', op: '+', a: 3, b: 4 }));
+check('混合运算不跨列', !isWideWorksheetItem({ prompt: '8 × 6 + 3 × 4 = ？', op: '×' }));
+check('方程填空不跨列', !isWideWorksheetItem({ prompt: '□＋250＝600，□是多少？' }));
+check('文字应用题跨列', isWideWorksheetItem({ prompt: '按形状把扣子分开，先要确定什么？' }));
+check('带图题跨列', isWideWorksheetItem({ prompt: '看图填空', figure: '<svg></svg>' }));
+
+const css = readFileSync(join(root, 'css', 'style.css'), 'utf8');
+check('填空线固定短宽', /--ws-blank-width:\s*2\.6em/.test(css) && /\.ws-blank[\s\S]*?flex-grow:\s*0/.test(css) && !/\.ws-blank \{[^}]*flex:\s*1/.test(css));
+check('整卷不再因 wrap 退回单列', !/\.ws-grid\.wrap\s*\{[^}]*grid-template-columns:\s*1fr/.test(css));
+check('长题跨列样式', /\.ws-q\.span\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/.test(css));
+check('打印样式保持多列', /@media print[\s\S]*grid-template-columns:\s*repeat\(3/.test(css));
+check('打印页边距和行距加大', /--ws-print-paper-pad:\s*8mm 12mm/.test(css) && /--ws-print-row-gap:\s*16px/.test(css) && /@page \{[^}]*margin:\s*var\(--ws-print-page-margin\)/.test(css));
 
 console.log(results.join('\n'));
 const failed = results.filter(r => r.startsWith('FAIL')).length;
