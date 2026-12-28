@@ -244,6 +244,11 @@ const oralGap = await page.evaluate(() => {
 });
 check('free practice option gap is roomy', oralGap.gapX >= 26 && !oralGap.overflow, JSON.stringify(oralGap));
 check('free practice options stay above the dragon', oralGap.lastBottom < oralGap.dragonTop && oralGap.lastBottom < oralGap.viewH, JSON.stringify(oralGap));
+const oralBorder = await page.evaluate(() => {
+  const colors = [...document.querySelectorAll('#options .option')].map(el => getComputedStyle(el).borderTopColor);
+  return { colors, allGray: colors.every(c => c === 'rgb(209, 213, 219)') };
+});
+check('free practice option borders are light gray', oralBorder.allGray, JSON.stringify(oralBorder));
 await page.screenshot({ path: `${OUT}/quiz-free-practice.png` });
 await page.evaluate(async () => {
   const quiz = await import('./js/quiz.js');
@@ -258,8 +263,10 @@ await page.click('#right-pick');
 const oralFilled = await page.evaluate(() => ({
   text: document.querySelector('#answer-content')?.textContent,
   correct: document.querySelector('#answer-box')?.classList.contains('correct'),
+  border: getComputedStyle(document.querySelector('#right-pick')).borderTopColor,
 }));
 check('free practice click fills the answer box', oralFilled.correct && oralFilled.text === oralPick, JSON.stringify(oralFilled));
+check('free practice correct option turns green', oralFilled.border === 'rgb(67, 160, 71)', oralFilled.border);
 await page.screenshot({ path: `${OUT}/quiz-free-practice-filled.png` });
 await page.click('#btn-quit');
 await page.evaluate(() => document.querySelector('[data-module="add"]').click());
@@ -316,17 +323,73 @@ check('challenge click fills the answer box', challengeFilled.correct && challen
 await page.screenshot({ path: `${OUT}/quiz-challenge-filled.png` });
 await page.click('#btn-quit');
 
-for (const mod of ['py', 'en', 'eq', 'puzzle']) {
+async function optionChrome(sel) {
+  return page.evaluate((selector) => {
+    const opts = [...document.querySelectorAll(selector)];
+    const a = opts[0]?.getBoundingClientRect();
+    const b = opts[1]?.getBoundingClientRect();
+    const colors = opts.map(el => getComputedStyle(el).borderTopColor);
+    return {
+      count: opts.length,
+      gapX: a && b && Math.abs(a.top - b.top) < 8 ? Math.round(b.left - a.right) : 0,
+      gapY: (() => {
+        if (!a) return 0;
+        const below = opts.map(el => el.getBoundingClientRect()).find(r => r.top >= a.bottom - 1);
+        return below ? Math.round(below.top - a.bottom) : 0;
+      })(),
+      allGray: colors.length > 0 && colors.every(c => c === 'rgb(209, 213, 219)'),
+      overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+    };
+  }, sel);
+}
+
+await page.evaluate(() => document.querySelector('[data-module="py"]').click());
+await page.waitForSelector('#screen-pinyin:not(.hidden) #py-btn-listen');
+await page.click('#py-btn-listen');
+await page.waitForSelector('#py-game:not(.hidden) .py-option');
+const pyChrome = await optionChrome('#py-options .py-option');
+check('pinyin option gap and gray borders', pyChrome.count >= 2 && (pyChrome.gapX >= 24 || pyChrome.gapY >= 24) && pyChrome.allGray && !pyChrome.overflow, JSON.stringify(pyChrome));
+await page.screenshot({ path: `${OUT}/quiz-pinyin-options.png` });
+await page.click('#btn-back-py');
+await page.waitForSelector('#py-home:not(.hidden)');
+await page.click('#btn-back-py');
+await page.waitForSelector('#screen-home:not(.hidden)');
+
+await page.evaluate(() => document.querySelector('[data-module="en"]').click());
+await page.waitForSelector('#screen-english:not(.hidden) #en-btn-letter');
+await page.click('#en-btn-letter');
+await page.waitForSelector('#en-game:not(.hidden) .en-option');
+const enChrome = await optionChrome('#en-options .en-option');
+check('english option gap and gray borders', enChrome.count >= 2 && (enChrome.gapX >= 24 || enChrome.gapY >= 24) && enChrome.allGray && !enChrome.overflow, JSON.stringify(enChrome));
+await page.screenshot({ path: `${OUT}/quiz-english-options.png` });
+await page.click('#btn-back-en');
+await page.waitForSelector('#en-right-home:not(.hidden)');
+await page.click('#btn-back-en');
+await page.waitForSelector('#screen-home:not(.hidden)');
+
+await page.evaluate(() => document.querySelector('[data-module="split"]').click());
+await page.waitForSelector('#screen-split:not(.hidden) #sp-btn-make');
+await page.click('#sp-btn-make');
+await page.waitForSelector('#sp-game:not(.hidden) .py-option');
+const spChrome = await optionChrome('#sp-options .py-option');
+check('split option gap and gray borders', spChrome.count >= 2 && (spChrome.gapX >= 24 || spChrome.gapY >= 24) && spChrome.allGray && !spChrome.overflow, JSON.stringify(spChrome));
+await page.screenshot({ path: `${OUT}/quiz-split-options.png` });
+await page.click('#btn-back-split');
+await page.waitForSelector('#sp-home:not(.hidden)');
+await page.click('#btn-back-split');
+await page.waitForSelector('#screen-home:not(.hidden)');
+
+for (const mod of ['eq', 'puzzle']) {
   await page.evaluate((m) => document.querySelector(`[data-module="${m}"]`).click(), mod);
   await page.waitForFunction((m) => {
-    const map = { py: 'pinyin', en: 'english', eq: 'setup', puzzle: 'puzzle' };
+    const map = { eq: 'setup', puzzle: 'puzzle' };
     const el = document.querySelector('#screen-' + map[m]);
     return el && !el.classList.contains('hidden');
   }, {}, mod);
-  const back = { py: '#btn-back-py', en: '#btn-back-en', eq: '#btn-back-home', puzzle: '#btn-back-puzzle' }[mod];
+  const back = { eq: '#btn-back-home', puzzle: '#btn-back-puzzle' }[mod];
   await page.click(back);
 }
-check('pinyin english equation puzzle still open', true);
+check('equation and puzzle still open', true);
 const footer = await page.$eval('.site-footer', el => el.innerText);
 check('footer credits MIT and CC BY-NC', footer.includes('MIT') && footer.includes('CC BY-NC') && footer.includes('非商业'));
 
@@ -395,6 +458,11 @@ const sortDesktopGap = await page.evaluate(() => {
   };
 });
 check('分类与整理 desktop option gap is roomy', sortDesktopGap.gapX >= 24 && sortDesktopGap.gapY >= 24 && !sortDesktopGap.overflow, JSON.stringify(sortDesktopGap));
+const sortBorder = await page.evaluate(() => {
+  const colors = [...document.querySelectorAll('#options .option')].map(el => getComputedStyle(el).borderTopColor);
+  return { colors, allGray: colors.every(c => c === 'rgb(209, 213, 219)') };
+});
+check('分类与整理 option borders are light gray', sortBorder.allGray, JSON.stringify(sortBorder));
 await page.screenshot({ path: `${OUT}/quiz-sort-desktop.png` });
 await page.evaluate(async () => {
   const quiz = await import('./js/quiz.js');
