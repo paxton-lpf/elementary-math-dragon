@@ -236,6 +236,9 @@ async function inspectPrintLayout() {
     });
     const widths = blanks.map(b => b.width);
     const sheet = document.querySelector('#print-sheet')?.getBoundingClientRect();
+    const paper = document.querySelector('.ws-paper')?.getBoundingClientRect();
+    const first = items[0]?.getBoundingClientRect();
+    const secondRow = items[cols.length]?.getBoundingClientRect();
     const overflow = items.some(el => {
       const r = el.getBoundingClientRect();
       return sheet && (r.right > sheet.right + 2 || r.left < sheet.left - 2);
@@ -251,6 +254,10 @@ async function inspectPrintLayout() {
       blankGrow: blanks.every(b => b.grow === '0'),
       overflow,
       wrap: grid?.classList.contains('wrap') || false,
+      leftInset: first && paper ? Math.round(first.left - paper.left) : 0,
+      rightInset: items.length && paper ? Math.round(paper.right - items[Math.min(items.length, cols.length) - 1].right) : 0,
+      rowGap: first && secondRow ? Math.round(secondRow.top - first.bottom) : 0,
+      paperPadX: paper ? Math.round(parseFloat(getComputedStyle(document.querySelector('.ws-paper')).paddingLeft)) : 0,
     };
   });
 }
@@ -289,11 +296,13 @@ await page.setViewport({ width: 794, height: 1123 });
 const print30 = await inspectPrintLayout();
 check('print media 30 stays multi-column', print30.colCount >= 3 && print30.firstRowAligned && !print30.overflow, JSON.stringify(print30));
 check('print media 30 blanks stay short', print30.blankGrow && print30.blankMax - print30.blankMin <= 2 && print30.blankMax <= 56, JSON.stringify(print30));
+check('print media 30 has page inset and roomier rows', print30.paperPadX >= 40 && print30.leftInset >= 36 && print30.rowGap >= 14, JSON.stringify(print30));
 await page.screenshot({ path: `${OUT}/print-30-printmedia.png`, fullPage: true });
 await clickPrintTab('#ws-counts', '50');
 await page.waitForFunction(() => document.querySelectorAll('.ws-q').length === 50, { timeout: 5000 });
 const print50 = await inspectPrintLayout();
 check('print media 50 stays multi-column', print50.colCount >= 3 && print50.firstRowAligned && !print50.overflow, JSON.stringify(print50));
+check('print media 50 has page inset and roomier rows', print50.paperPadX >= 40 && print50.leftInset >= 36 && print50.rowGap >= 14, JSON.stringify(print50));
 await page.screenshot({ path: `${OUT}/print-50-printmedia.png`, fullPage: true });
 await page.emulateMediaType('screen');
 await page.setViewport({ width: 1280, height: 900 });

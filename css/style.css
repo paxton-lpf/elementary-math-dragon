@@ -883,7 +883,13 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 }
 
 /* ---------- 打印练习卷 ---------- */
-:root { --ws-blank-width: 2.6em; }
+:root {
+  --ws-blank-width: 2.6em;
+  --ws-print-page-margin: 14mm 16mm;
+  --ws-print-paper-pad: 8mm 12mm;
+  --ws-print-row-gap: 16px;
+  --ws-print-col-gap: 16px;
+}
 .ws-form { max-width: 720px; margin: 0 auto 20px; }
 .ws-form .setup-block { margin-bottom: 12px; }
 #print-sheet { max-width: 720px; margin: 0 auto; }
@@ -913,17 +919,19 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 .ws-foot { text-align: center; font-size: 12px; color: #aaa; margin-top: 16px; }
 
 @media print {
-  @page { size: A4 portrait; margin: 12mm; }
+  @page { size: A4 portrait; margin: var(--ws-print-page-margin); }
   body { background: #fff; }
   body::before, body::after { display: none; }
   body * { visibility: hidden; }
   #print-sheet, #print-sheet * { visibility: visible; }
   #print-sheet { position: absolute; left: 0; top: 0; width: 100%; max-width: none; }
-  .ws-paper { box-shadow: none; padding: 0; border-radius: 0; }
+  .ws-paper { box-shadow: none; padding: var(--ws-print-paper-pad); border-radius: 0; }
   .no-print { display: none !important; }
   .ws-answers { page-break-before: always; }
-  .ws-grid, .ws-grid.cols-2 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; }
-  .ws-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; }
+  .ws-grid, .ws-grid.cols-2, .ws-grid.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ws-print-row-gap) var(--ws-print-col-gap);
+  }
   .ws-q, .ws-grid.cols-3 .ws-q { font-size: 16px; break-inside: avoid; page-break-inside: avoid; }
   .ws-q:not(.span) .ws-expr { white-space: nowrap; }
 }
