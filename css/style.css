@@ -174,7 +174,7 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
   gap: 12px;
   margin: 26px 0 34px;
-  font-size: clamp(40px, 9vw, 68px);
+  font-size: clamp(46px, 11vw, 80px);
   font-weight: 900;
 }
 .num {
@@ -211,6 +211,9 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   border: 6px dashed var(--c-primary);
   border-radius: 28px;
   color: #b0b0b0;
+  word-break: break-word;
+  line-height: 1.15;
+  text-align: center;
   transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
 }
 .equation.prompt-mode .answer-box {
@@ -218,11 +221,10 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   min-width: min(300px, 88vw); min-height: 108px;
   font-size: clamp(36px, 7vw, 52px);
 }
-.answer-box.drag-over { transform: scale(1.08); border-style: solid; background: #ffe0b2; }
 .answer-box.correct { border-style: solid; border-color: var(--c-green); background: #c8e6c9; color: #1b5e20; animation: bounce 0.5s ease; }
 .answer-box.wrong { border-style: solid; border-color: var(--c-red); background: #ffcdd2; color: #b71c1c; animation: shake 0.45s ease; }
 
-.options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; max-width: 480px; margin: 0 auto; }
+.options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; max-width: 560px; margin: 0 auto 12px; }
 @media (min-width: 560px) { .options { grid-template-columns: repeat(4, 1fr); } }
 
 .option {
@@ -232,32 +234,19 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   font-weight: 900;
   color: var(--c-ink);
   background: var(--c-card);
-  border: 4px solid #fff;
+  border: 4px solid #d1d5db;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
-  cursor: grab;
-  touch-action: none;
+  cursor: pointer;
+  touch-action: manipulation;
   transition: transform 0.15s ease;
 }
-.option:nth-child(1) { border-color: #ffcc80; }
-.option:nth-child(2) { border-color: #a5d6a7; }
-.option:nth-child(3) { border-color: #90caf9; }
-.option:nth-child(4) { border-color: #ce93d8; }
-.option:hover { transform: translateY(-5px) rotate(-1deg); }
-.option.dragging { opacity: 0.45; cursor: grabbing; }
+.option:hover:not(:disabled) { transform: translateY(-3px); border-color: #c5cad3; }
+.option:active:not(:disabled) { transform: scale(0.96); }
+.option:disabled { cursor: default; opacity: 1; }
 .option.faded { opacity: 0.3; pointer-events: none; }
-.option.is-correct-reveal { background: #c8e6c9; animation: bounce 0.6s ease; }
-
-.drag-ghost {
-  position: fixed; z-index: 200;
-  pointer-events: none;
-  padding: 18px 30px;
-  font-size: 34px; font-weight: 900;
-  background: #fff; border: 4px solid var(--c-yellow);
-  border-radius: 20px;
-  box-shadow: 0 12px 30px rgba(0,0,0,0.25);
-  transform: translate(-50%, -50%) scale(1.1);
-}
+.option.is-correct-reveal { background: #c8e6c9; border-color: #43a047; animation: bounce 0.6s ease; }
+.option.is-wrong-reveal { background: #ffcdd2; border-color: #e53935; animation: shake 0.45s ease; }
 
 /* ---------- 错题解析 ---------- */
 .explain-panel {
@@ -456,13 +445,13 @@ body::after { top: 28%; left: -220px; font-size: 60px; animation-duration: 85s; 
   min-width: 120px; min-height: 100px; line-height: 100px;
 }
 .py-target:active { transform: scale(0.96); }
-.py-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; max-width: 420px; margin: 16px auto; }
+.py-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 26px; max-width: 460px; margin: 16px auto; }
 .py-option {
   font-family: inherit; font-size: 34px; font-weight: 900; color: #4a148c;
-  background: #fff; border: 3px solid #ce93d8; border-radius: 18px;
-  padding: 18px 10px; cursor: pointer; transition: transform 0.12s;
+  background: #fff; border: 3px solid #d1d5db; border-radius: 18px;
+  padding: 18px 10px; cursor: pointer; transition: transform 0.12s, border-color 0.12s;
 }
-.py-option:hover:not(:disabled) { transform: scale(1.05); border-color: #ab47bc; }
+.py-option:hover:not(:disabled) { transform: translateY(-2px); border-color: #c5cad3; }
 .py-option.right { background: #c8e6c9; border-color: #43a047; animation: pop-in 0.3s; }
 .py-option.wrong { background: #ffcdd2; border-color: #e53935; animation: shake 0.4s; }
 .py-option:disabled { opacity: 0.9; cursor: default; }
@@ -773,13 +762,13 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 .en-practice .py-target { background: #e3f2fd; color: #1565c0; min-height: 80px; line-height: 80px; }
 .en-prompt { text-align: center; font-weight: 800; color: #1e88e5; font-size: 17px; margin-top: 8px; }
 .en-practice .btn-start.small { background: #1e88e5; }
-.en-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-width: 460px; margin: 16px auto; }
+.en-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 26px; max-width: 500px; margin: 16px auto; }
 .en-option {
   display: flex; flex-direction: column; align-items: center; gap: 4px;
-  font-family: inherit; background: #fff; border: 3px solid #90caf9; border-radius: 18px;
-  padding: 14px 8px; cursor: pointer; transition: transform 0.12s;
+  font-family: inherit; background: #fff; border: 3px solid #d1d5db; border-radius: 18px;
+  padding: 14px 8px; cursor: pointer; transition: transform 0.12s, border-color 0.12s;
 }
-.en-option:hover:not(:disabled) { transform: scale(1.05); border-color: #1e88e5; }
+.en-option:hover:not(:disabled) { transform: translateY(-2px); border-color: #c5cad3; }
 .en-option.right { background: #c8e6c9; border-color: #43a047; animation: pop-in 0.3s; }
 .en-option.wrong { background: #ffcdd2; border-color: #e53935; animation: shake 0.4s; }
 .en-option:disabled { opacity: 0.92; cursor: default; }
@@ -945,9 +934,9 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
 .py-slot.on { color: #4a148c; background: #f3e5f5; border-style: solid; }
 .py-slot.result { min-width: 100px; }
 .py-op { font-size: 26px; font-weight: 900; color: #8e24aa; }
-.py-blend-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 10px; }
+.py-blend-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-bottom: 12px; }
 .py-blend-row .py-option { font-size: 26px; padding: 14px 6px; }
-.py-option.picked { background: #f3e5f5; border-color: #ab47bc; }
+.py-option.picked { background: #f3f4f6; border-color: #9ca3af; }
 
 /* 词族拼词 */
 .en-options.family { grid-template-columns: repeat(4, 1fr); max-width: 520px; }
@@ -994,16 +983,18 @@ body.fx-shake { animation: screen-shake 1.2s ease; }
   width: min(420px, 100%); padding: 12px 14px; font: inherit; font-size: 18px;
   border: 3px solid #ffe082; border-radius: 16px; background: #fff;
 }
-.quiz-kicker { margin: 0 auto 6px; text-align: center; font-weight: 800; color: #ef6c00; }
+.quiz-kicker { margin: 0 auto 6px; text-align: center; font-weight: 800; font-size: clamp(18px, 3.4vw, 22px); color: #ef6c00; }
 .quiz-stem { width: 100%; }
 .quiz-prompt {
-  max-width: 680px; margin: 0 auto 8px; font-size: 22px; font-weight: 800;
-  line-height: 1.5; text-align: center;
+  max-width: 720px; margin: 0 auto 8px; padding: 0 8px;
+  font-size: clamp(26px, 5.6vw, 34px); font-weight: 800;
+  line-height: 1.45; text-align: center; overflow-wrap: anywhere; text-wrap: balance;
 }
 .quiz-figure { max-width: 280px; margin: 0 auto 8px; }
 .quiz-figure svg { width: 100%; height: auto; }
-.equation.prompt-mode { flex-direction: column; font-size: 28px; margin-top: 8px; }
-.options.options-texty { grid-template-columns: repeat(2, minmax(148px, 1fr)); max-width: 680px; gap: 16px; }
+.equation.prompt-mode { flex-direction: column; font-size: clamp(28px, 6vw, 36px); margin-top: 8px; }
+.equation.prompt-mode:has(.answer-box.hidden) { margin-bottom: 22px; }
+.options.options-texty { grid-template-columns: repeat(2, minmax(148px, 1fr)); max-width: 680px; gap: 26px; }
 .option.compact { font-size: clamp(18px, 3.6vw, 22px); padding: 16px 14px; white-space: normal; line-height: 1.35; word-break: normal; }
 .option .option-text { display: inline-block; max-width: 100%; }
 @media (max-width: 420px) {
